@@ -31,7 +31,7 @@ Everything builds in containers, so you only need podman (or docker):
 ./update-aur.sh       # after a release: PKGBUILD + .SRCINFO for the AUR (dist/aur)
 ./publish-apt-repo.sh KEY  # after signing: the APT repository (gh-pages branch)
 ./format.sh           # format the code as CI expects
-./check.sh            # formatting, clippy and tests, as CI runs them
+./check.sh            # formatting, clippy, tests and cargo deny, as CI runs them
 ./update-deps.sh lock # refresh Cargo.lock within Cargo.toml's versions
 ./update-deps.sh update serde serde_derive  # move only these crates (e.g. one was yanked)
 ```
