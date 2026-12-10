@@ -33,6 +33,7 @@ Everything builds in containers, so you only need podman (or docker):
 ./format.sh           # format the code as CI expects
 ./check.sh            # formatting, clippy and tests, as CI runs them
 ./update-deps.sh lock # refresh Cargo.lock within Cargo.toml's versions
+./update-deps.sh update serde serde_derive  # move only these crates (e.g. one was yanked)
 ```
 
 With a local toolchain (Rust ≥ 1.92, GTK ≥ 4.12 and VTE ≥ 0.76 development
