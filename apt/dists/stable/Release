@@ -1,0 +1,20 @@
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Thu, 10 Dec 2026 23:42:40 +0000
+Description: moriartty releases
+Label: moriartty
+Origin: moriartty
+Suite: stable
+MD5Sum:
+ dd578e91ac29ba12cc9eeeee489d275a             1376 main/binary-amd64/Packages
+ 6f78c1c9e6515d4a1cc8ecb5c8a3bcb1              873 main/binary-amd64/Packages.gz
+SHA1:
+ 508369a00a7a93ae3484262f2b45a2b4108254b3             1376 main/binary-amd64/Packages
+ cd628fe2aee6891d3d776bb39c6fb2e322da79a2              873 main/binary-amd64/Packages.gz
+SHA256:
+ 4ca04b653bb33ac1582e43708631c04508484c71ce62aa31e7a2ab50fe9ef4a5             1376 main/binary-amd64/Packages
+ c5c4a12357c0c50928ec49c5882b2388680bc37a0e76258e61e1b34d92e2810d              873 main/binary-amd64/Packages.gz
+SHA512:
+ 6c84b1374a5779019d219888a6d59398fc67a20a167d3d3f943172157a23506e28beeeade74e62e594d15e900c409c50c1f4dfec2f1097f3dcffaeb959df0655             1376 main/binary-amd64/Packages
+ fe07ad907a05621a884c71b229b1fc1008ba59551cf5f770d4667ed8b315aff1a4d9e1baf42223a5f11301a3ec29e5ba325953a3283e98d507d4a20ec7c0e4a6              873 main/binary-amd64/Packages.gz
