@@ -10,7 +10,7 @@ use gtk::prelude::*;
 use super::form::{group, note, page, Form};
 use super::keys;
 use crate::config::*;
-use crate::{argv, storage, ui};
+use crate::{argv, shellsetup, storage, ui};
 
 /// Everything the settings window checks before using or saving settings.
 fn check(s: &Settings) -> Result<(), String> {
@@ -331,24 +331,32 @@ fn session_page(f: &Form, c: &Ctx) -> gtk::Box {
     .set_placeholder_text(Some("e.g. ssh admin@prod.example.com"));
     note(
         &g,
-        "Save a session with a command to open it in one go, from the ▾ next to the \
-         + button or with -load. It is started directly, not through a shell: quotes \
-         group words, but $variables, pipes and ; are not interpreted. New tabs and \
-         windows opened from that session run it too.",
+        "Save a session with a command to open it in one go: in a new tab from the ▾ \
+         next to the + button, or in a new window with -load. It is started directly, \
+         not through a shell: quotes group words, but $variables, pipes and ; are not \
+         interpreted. New tabs and windows opened from that session's tab run it too.",
+    );
+    note(
+        &g,
+        "The ▾ menu also lists the hosts in your ~/.ssh/config. To bring over PuTTY's \
+         saved sessions, run: moriartty -import-putty",
     );
 
     let g = group(&p, "Load, save or delete a stored session");
     note(
         &g,
-        "\"Default Settings\" is used for every new window. Apply also saves the \
-         settings to the highlighted session. Double-click a session to load it.",
+        "\"Default Settings\" is used for every new window. These settings belong to \
+         the tab you opened this window from, and to the other tabs of its session; \
+         Apply also saves them to the highlighted session. Double-click a session to \
+         load it.",
     );
     if f.s.borrow().cli_options {
         note(
             &g,
-            "This window was started with command-line options such as -log or -title, \
-             so no session is highlighted and Apply only changes this window. Highlight \
-             a session to save the settings there too, those options included.",
+            "This tab was started with command-line options such as -log or -title, or \
+             from a host in ~/.ssh/config, so no session is highlighted and Apply only \
+             changes it. Highlight a session to save the settings there too, those \
+             options included.",
         );
     }
     let name = gtk::Entry::new();
@@ -619,7 +627,7 @@ fn bell_page(f: &Form, _c: &Ctx) -> gtk::Box {
     p
 }
 
-fn features_page(f: &Form, _c: &Ctx) -> gtk::Box {
+fn features_page(f: &Form, c: &Ctx) -> gtk::Box {
     let p = page("Enabling and disabling advanced terminal features");
     let g = group(&p, "Enable/disable advanced terminal features");
     f.check(
@@ -658,12 +666,77 @@ fn features_page(f: &Form, _c: &Ctx) -> gtk::Box {
     );
     note(
         &g,
-        "Needs the shell integration script for bash, zsh or fish (see the README), \
-         which also lets Ctrl+Shift+Up / Ctrl+Shift+Down jump between prompts. The \
-         tab's name turns bold and the desktop shows a notice with the tab's number \
-         and the exit status, never the command or its output.",
+        "Needs the shell integration script for bash, zsh or fish, which also lets \
+         Ctrl+Shift+Up / Ctrl+Shift+Down jump between prompts. The tab's name turns \
+         bold and the desktop shows a notice with the tab's number and the exit \
+         status, never the command or its output.",
     );
+    let setup = gtk::Button::with_label("Set Up Shell Integration…");
+    setup.set_halign(gtk::Align::Start);
+    g.append(&setup);
+    note(
+        &g,
+        "Adds the line that loads the script to your shell's startup file. It shows \
+         you the file and the line first.",
+    );
+    {
+        let (window, s) = (c.window.clone(), f.s.clone());
+        setup.connect_clicked(move |_| {
+            let shell = s.borrow().shell.clone();
+            let window = window.clone();
+            gtk::glib::spawn_future_local(async move {
+                set_up_shell_integration(&window, &shell).await;
+            });
+        });
+    }
     p
+}
+
+/// "Set Up Shell Integration…": say which file gets which lines, and add
+/// them if the user agrees.
+async fn set_up_shell_integration(window: &gtk::ApplicationWindow, shell_setting: &str) {
+    let plan = match shellsetup::plan(shell_setting) {
+        Ok(p) => p,
+        Err(e) => {
+            ui::message(window, "Shell integration can't be set up here", &e);
+            return;
+        }
+    };
+    let file = plan.file.display().to_string();
+    let shell = plan.shell.name();
+    if plan.done {
+        ui::message(
+            window,
+            "Shell integration is already set up",
+            &format!("{file} already loads it. New tabs use it."),
+        );
+        return;
+    }
+    let r = ui::ask(
+        window,
+        &format!("Add shell integration for {shell} to {file}?"),
+        &format!(
+            "These lines will be added at the end of the file:\n\n{}\n\nNew tabs use it. \
+             In a tab that is already open, run exec {shell} to start using it.",
+            plan.text.trim()
+        ),
+        &["Cancel", "Add"],
+        0,
+        1,
+    )
+    .await;
+    if r != 1 {
+        return;
+    }
+    match shellsetup::apply(&plan) {
+        Ok(()) => ui::message(
+            window,
+            "Shell integration is set up",
+            "Open a new tab: Ctrl+Shift+Up and Ctrl+Shift+Down jump between prompts, and a \
+             long command that ends in a background tab tells you so.",
+        ),
+        Err(e) => ui::message(window, "Could not set up shell integration", &e),
+    }
 }
 
 // ------------------------------------------------------------------- Window
@@ -804,6 +877,21 @@ fn behaviour_page(f: &Form, _c: &Ctx) -> gtk::Box {
     note(
         &g,
         "Without the buttons, use Ctrl+Right-click for the menu and Ctrl+Shift+P for settings.",
+    );
+
+    let g = group(&p, "Folders from the file manager");
+    f.check(
+        &g,
+        "Open folders from the file manager in a new tab",
+        |s| s.open_folders_in_tab,
+        |s, v| s.open_folders_in_tab = v,
+    );
+    note(
+        &g,
+        "\"Open in moriartty\" in Dolphin and GNOME Files then opens the folder in a new \
+         tab of the moriartty window you used last, with Default Settings, instead of a \
+         new window. If no moriartty window is open, a new one opens. This is read from \
+         Default Settings, so save it there.",
     );
     p
 }

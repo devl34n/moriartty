@@ -1,12 +1,13 @@
 [package]
 name = "moriartty"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 # gtk4 0.11 / glib 0.22 need 1.92.
 rust-version = "1.92"
-description = "A fast, private-by-default terminal for Linux, inspired by PuTTY's pterm"
+description = "A private-by-default terminal for Linux, inspired by PuTTY"
 license = "GPL-3.0-only"
 readme = "README.md"
+repository = "https://github.com/devl34n/moriartty"
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }

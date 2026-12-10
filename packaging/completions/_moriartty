@@ -18,7 +18,9 @@ _arguments -S \
     '(-dir)--working-directory[start in directory]:directory:_files -/' \
     '-hold[keep the window open after the program exits]' \
     '-ls[run the shell as a login shell]' \
+    '-tab[open in a new tab of a running moriartty, if turned on]' \
     '-log[log all session output to a file]:log file:_files' \
+    '-import-putty[copy PuTTY saved sessions into moriartty]::PuTTY sessions folder or .reg file:_files' \
     '-help[show usage]' \
     '-version[show the version]' \
     '-e[run a command instead of the shell]:command:_command_names -e:*::arguments:_normal'

@@ -32,6 +32,8 @@ jobs:
         image:
           - registry.fedoraproject.org/fedora:latest
           - docker.io/library/debian:trixie
+          # The oldest GTK (4.14) and VTE (0.76) moriartty is meant to run on.
+          - docker.io/library/ubuntu:24.04
     steps:
       # xvfb-run and xauth: a virtual display for the evil bytes test.
       - name: Install build dependencies (Fedora)
@@ -54,11 +56,32 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             -t trixie-backports cargo rustc
 
+      - name: Install build dependencies (Ubuntu)
+        if: startsWith(matrix.image, 'docker.io/library/ubuntu')
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ca-certificates build-essential pkg-config git curl libgtk-4-dev libvte-2.91-gtk4-dev
+
       # Pinned to a commit SHA (v4.2.2) so a moved tag can't change what runs.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) }}
           persist-credentials: false
+
+      # Ubuntu 24.04's Rust (1.75) is too old: the minimum version from
+      # rustup, checked against its published checksum, as build-deb.sh does.
+      - name: Install Rust (Ubuntu)
+        if: startsWith(matrix.image, 'docker.io/library/ubuntu')
+        run: |
+          MSRV=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          url="https://static.rust-lang.org/rustup/dist/$(uname -m)-unknown-linux-gnu/rustup-init"
+          curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/rustup-init "$url"
+          curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/rustup-init.sha256 "$url.sha256"
+          echo "$(cut -d' ' -f1 /tmp/rustup-init.sha256)  /tmp/rustup-init" | sha256sum -c -
+          chmod +x /tmp/rustup-init
+          /tmp/rustup-init -y -q --profile minimal --default-toolchain "$MSRV" --no-modify-path
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       # The same check as ./format.sh; run that to fix a failure here.
       - name: Formatting
@@ -69,7 +92,7 @@ jobs:
         run: cargo build --release --locked
 
       # On Fedora the evil bytes test gets a virtual display and must run
-      # (MORIARTTY_REQUIRE_DISPLAY); on Debian it skips itself.
+      # (MORIARTTY_REQUIRE_DISPLAY); on Debian and Ubuntu it skips itself.
       - name: Test (Fedora, with display)
         if: startsWith(matrix.image, 'registry.fedoraproject.org')
         env:
@@ -77,8 +100,8 @@ jobs:
           GSK_RENDERER: cairo
         run: xvfb-run -a cargo test --release --locked
 
-      - name: Test (Debian)
-        if: startsWith(matrix.image, 'docker.io/library/debian')
+      - name: Test (Debian, Ubuntu)
+        if: ${{ !startsWith(matrix.image, 'registry.fedoraproject.org') }}
         run: cargo test --release --locked
 
       # Lints: likely bugs and suspicious code fail the build; performance

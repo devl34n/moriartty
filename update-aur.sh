@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Prepare the AUR package for a published release: the PKGBUILD with the
 # checksum of GitHub's archive of the tag, and the .SRCINFO the AUR needs.
+# It also builds and tests the package from that archive, as AUR users will,
+# so a PKGBUILD that doesn't fit it is caught before anyone else sees it.
 # Runs in an Arch container (podman or docker) and writes dist/aur/.
 #
 # Usage:

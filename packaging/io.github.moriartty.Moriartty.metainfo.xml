@@ -13,36 +13,41 @@
 
   <description>
     <p>
-      moriartty is a fast, private-by-default terminal emulator inspired by
-      PuTTY's pterm. It keeps PuTTY's habits — copy on select, right-click
-      paste and the familiar configuration tree — in a native GTK 4
+      moriartty is a terminal for people who live in SSH sessions and paste
+      commands from the web. It keeps PuTTY's habits (saved sessions, the
+      settings tree, copy on select and right-click paste) in a native GTK 4
       application, with no network access and no telemetry.
     </p>
     <ul>
-      <li>Copy on select and right-click paste, on by default</li>
-      <li>Safe paste: escape sequences and hidden control characters are stripped, multi-line pastes ask first</li>
-      <li>Saved sessions that run a command, such as ssh to a server, opened from a drop-down next to the tabs</li>
+      <li>Safe paste: escape sequences and hidden characters are stripped, and pastes that could run something you can't see are shown to you first</li>
+      <li>Saved sessions that run a command, such as ssh to a server, with their own colours, opened from a drop-down next to the tabs</li>
+      <li>The hosts in your ~/.ssh/config in the same drop-down, and PuTTY's saved sessions imported with one command</li>
+      <li>Programs can't write to the clipboard or type into your shell, and links never open by themselves</li>
+      <li>Tabs you can rename and drag between windows, find in scrollback, font zoom and keyboard shortcuts you can change</li>
       <li>Shell integration: jump between prompts, and a notice when a long command ends in a background tab</li>
-      <li>Tabs you can drag between windows, find in scrollback, font zoom, Ctrl+click web links and keyboard shortcuts you can change</li>
-      <li>moriartty Dark and Light colours that follow the desktop, plus PuTTY classic, Tango, Solarized and Dracula</li>
-      <li>Session logging, with a visible indicator</li>
+      <li>moriartty Dark and Light colours that follow the desktop, plus Catppuccin, Gruvbox, Nord, Tokyo Night, Dracula, Solarized, Tango and PuTTY classic</li>
     </ul>
   </description>
 
   <launchable type="desktop-id">io.github.moriartty.Moriartty.desktop</launchable>
 
-  <url type="homepage">https://github.com/devl34n/Moriartty</url>
-  <url type="bugtracker">https://github.com/devl34n/Moriartty/issues</url>
-  <url type="vcs-browser">https://github.com/devl34n/Moriartty</url>
+  <url type="homepage">https://github.com/devl34n/moriartty</url>
+  <url type="bugtracker">https://github.com/devl34n/moriartty/issues</url>
+  <url type="vcs-browser">https://github.com/devl34n/moriartty</url>
+  <url type="help">https://github.com/devl34n/moriartty#readme</url>
 
   <screenshots>
     <screenshot type="default">
-      <caption>The terminal window</caption>
-      <image>https://raw.githubusercontent.com/devl34n/Moriartty/main/docs/screenshots/terminal.png</image>
+      <caption>Tabs, saved sessions and the hosts from your SSH configuration</caption>
+      <image>https://raw.githubusercontent.com/devl34n/moriartty/main/docs/screenshots/terminal.png</image>
     </screenshot>
     <screenshot>
-      <caption>PuTTY-style settings</caption>
-      <image>https://raw.githubusercontent.com/devl34n/Moriartty/main/docs/screenshots/settings.png</image>
+      <caption>A paste with a hidden line is shown before it runs</caption>
+      <image>https://raw.githubusercontent.com/devl34n/moriartty/main/docs/screenshots/paste-warning.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>PuTTY-style settings with saved sessions</caption>
+      <image>https://raw.githubusercontent.com/devl34n/moriartty/main/docs/screenshots/settings.png</image>
     </screenshot>
   </screenshots>
 
@@ -53,6 +58,19 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.1.0" date="2026-12-10">
+      <description>
+        <ul>
+          <li>Saved sessions open in a new tab, keeping their own colours next to ordinary tabs; the title bar takes the colours of the tab in front</li>
+          <li>The saved sessions menu also lists the hosts in your SSH configuration, each opening a connection to that host</li>
+          <li>PuTTY's saved sessions can be imported with one command, from Linux or from a file exported on Windows</li>
+          <li>Tabs can be renamed: double-click one, or press Ctrl+Shift+R</li>
+          <li>Optionally, Open in moriartty from the file manager opens a new tab instead of a new window</li>
+          <li>Shell integration can be set up from the settings window</li>
+          <li>New colour schemes: Catppuccin Mocha and Latte, Gruvbox Dark, Nord and Tokyo Night</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-11-21">
       <description>
         <ul>

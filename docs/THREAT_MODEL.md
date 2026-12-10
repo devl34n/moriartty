@@ -49,9 +49,10 @@ Text copied from a web page can hide commands.
 | Unnoticed logging | A tab being logged shows an indicator with the file name |
 | A one-off `-log` staying on for later windows (0.9.9) | Apply doesn't save command-line options unless you highlight a session |
 | Other programs on the session bus triggering Copy All, Paste or other menu actions (0.9.9) | Menu actions are kept in a private group, not exported on D-Bus, and a repeated activation over D-Bus does nothing |
+| The folder hand-over for "open folders in a new tab" (1.1) used to do more than open a folder | Off by default; only then is there a socket, in a 0700 directory in `$XDG_RUNTIME_DIR`, so only you (and root) can reach it. A request carries a directory and an activation token, nothing else: no command, no settings. The directory is checked again, and opens your shell in a new tab with Default Settings, never with a session's command or colours. A program running as you can thus open a shell in a folder, as it could by running `moriartty -dir` itself |
 | Launcher tokens passed to the shell | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` and similar are removed |
 | A dragged tab (0.9.8) showing its contents to whatever it is dropped on, or another program's drag posing as a tab | The drag carries no data, only an empty private type, and a tab is only accepted from a drag started in the same process |
-| A session's warning colours lost when its tab moves to another window (0.9.8) | A tab only joins a window with the same settings; otherwise it gets a new window with its own |
+| A session's warning colours lost when its tab moves to another window (0.9.8), or when it shares a window with ordinary tabs (1.1) | Each tab has its own settings and keeps them wherever it goes; Restart Shell runs that tab's own command. The title bar takes the colours of the tab in front, so a red production tab looks red there too |
 
 ### 4. Local file attacks
 
@@ -66,6 +67,10 @@ Another local user, or a program running as the user, plants files.
 | Broken or hostile settings file locking the user out | Bad values fall back to safe ones and are reported; an unreadable Default Settings is moved aside, never overwritten |
 | A folder name crafted to run commands through "Open in moriartty" (0.9.7) | The file manager entries pass the folder as one argument to `-dir`, never through a shell, and `-dir` refuses anything that isn't a directory |
 | A saved session's command (0.9.5) | Session files are yours alone (above), and a command only runs when you open that session; it is exec'd directly, never through a shell |
+| A crafted `~/.ssh/config` entry, or an included file, making the sessions menu run something other than ssh (1.1) | Only plain host names (letters, digits, `. _ - :`, no leading `-`) are listed, so an entry can't become an ssh option; ssh is exec'd directly with it as its only argument. The files are only read, without blocking on FIFOs, with size, file and depth limits |
+| A crafted PuTTY session or `.reg` file given to `-import-putty` (1.1) | Host, user and port must be plain words, so none can become an ssh option; names are reduced to moriartty's safe characters; nothing that widens access (forwarding, proxies, key files) or logging is imported; existing sessions are never replaced; text from the files is cleaned before it is printed |
+| Set Up Shell Integration changing a startup file unasked (1.1) | Only on a click, after showing the file and the exact lines; a file that already loads the script is left alone |
+| A tab name with control or invisible characters (1.1) | Stripped, and the length capped, like titles set by programs |
 
 ## Not defended against
 

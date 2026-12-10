@@ -15,6 +15,19 @@ cd "$WORK"
 
 # Downloads GitHub's archive of the tag and puts its checksum in the PKGBUILD.
 runuser -u builder -- updpkgsums
+
+# Build and test exactly what AUR users will: that archive, checksum checked.
+# build-arch.sh builds the working tree instead, so only this catches a
+# PKGBUILD that doesn't fit the published archive.
+mapfile -t DEPS < <(
+    # shellcheck source=/dev/null
+    source ./PKGBUILD
+    printf '%s\n' "${depends[@]}" "${makedepends[@]}"
+)
+pacman -S --noconfirm --needed "${DEPS[@]}" >/dev/null
+runuser -u builder -- makepkg -f --noconfirm
+echo "Test build of the AUR package passed."
+
 runuser -u builder -- makepkg --printsrcinfo > .SRCINFO
 
 cp PKGBUILD .SRCINFO /out/

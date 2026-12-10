@@ -4,8 +4,9 @@
 # Loaded by nautilus-python (Fedora: nautilus-python, Debian:
 # python3-nautilus); without it this file does nothing. Adds the item to the
 # menu of a single selected folder and of the empty space in a folder. It
-# runs `moriartty -dir FOLDER` with the folder as one argument and no shell,
-# so no folder name can run anything.
+# runs `moriartty -tab -dir FOLDER` with the folder as one argument and no
+# shell, so no folder name can run anything. -tab opens it in a new tab of a
+# running moriartty, if that is turned on (Settings, Behaviour).
 
 import gi
 
@@ -33,7 +34,7 @@ def _open(_item, path):
     # Never let an error reach Nautilus: a missing moriartty must not break
     # the file manager.
     try:
-        Gio.Subprocess.new(["moriartty", "-dir", path], Gio.SubprocessFlags.NONE)
+        Gio.Subprocess.new(["moriartty", "-tab", "-dir", path], Gio.SubprocessFlags.NONE)
     except GLib.Error as e:
         print(f"moriartty-nautilus: cannot start moriartty: {e.message}")
 

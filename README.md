@@ -1,44 +1,111 @@
 # moriartty
 
-A fast, private-by-default terminal emulator for Linux, inspired by PuTTY's
-`pterm`. Written in Rust with GTK 4 + VTE.
+A Linux terminal for people who live in SSH sessions and paste commands from
+the web: PuTTY-style saved sessions (red for production), and pastes that
+can't hide what they run. Nothing leaves your machine.
 
 ![moriartty terminal window](docs/screenshots/terminal.png)
 
-![moriartty settings window](docs/screenshots/settings.png)
+## Install
+
+**Fedora** (updates come with `dnf upgrade`):
+
+```sh
+sudo dnf copr enable devl34n/Moriartty
+sudo dnf install moriartty
+```
+
+**Fedora Silverblue, Kinoite, Bazzite, Aurora, Bluefin** (no `dnf copr` there):
+
+```sh
+release=$(rpm -E %fedora)
+sudo curl -fsSLo /etc/yum.repos.d/moriartty.repo \
+  "https://copr.fedorainfracloud.org/coprs/devl34n/Moriartty/repo/fedora-$release/devl34n-Moriartty-fedora-$release.repo"
+rpm-ostree install moriartty    # then restart
+```
+
+**Arch Linux** (AUR):
+
+```sh
+yay -S moriartty    # or paru, or any AUR helper
+```
+
+**Debian 13+ and Ubuntu 26.04+** (updates come with `apt upgrade`):
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSLo /etc/apt/keyrings/moriartty.asc https://devl34n.github.io/moriartty/apt/moriartty.asc
+gpg --show-keys /etc/apt/keyrings/moriartty.asc    # compare with the fingerprint below
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/moriartty.asc] https://devl34n.github.io/moriartty/apt stable main" |
+  sudo tee /etc/apt/sources.list.d/moriartty.list
+sudo apt update && sudo apt install moriartty
+```
+
+**Ubuntu 24.04, Linux Mint 22, Pop!_OS, Zorin OS, elementary OS:** build the
+package for 24.04 with podman, as described in
+[Build packages](#build-packages-from-any-linux-distribution):
+`./build-deb.sh docker.io/library/ubuntu:24.04`.
+
+Packages for all of these are also on the
+[Releases page](https://github.com/devl34n/moriartty/releases); see
+[Check a download](#check-a-download). If you install one by hand, watch the
+repository's releases (**Watch → Custom → Releases** on GitHub): moriartty
+never checks for updates itself, and only the latest release gets security
+fixes.
 
 ## Why moriartty
 
-* **Safe by default, not by configuration.** What you paste is filtered,
-  and pastes that could run something hidden are shown to you first.
-  Programs can't write to your clipboard, read your window title or
-  "type" answers back into your shell. Links never open on their own, and
-  addresses that could fool you are refused or spelled out. You don't have
-  to find a setting for any of this.
+* **Pastes can't hide what they run.** Escape codes are stripped, and so is
+  the "end of paste" code that would let a paste run before you press
+  Enter. A paste with several lines, or with invisible or direction-changing
+  characters, is shown to you first, with those characters spelled out.
+* **PuTTY's saved sessions, on Linux.** A session can run
+  `ssh admin@prod.example.com` or `toolbox enter dev` with its own colours
+  and title: red for production, if you like. The hosts in your
+  `~/.ssh/config` are listed next to your sessions, and
+  `moriartty -import-putty` brings over your PuTTY sessions, colours
+  included.
+* **Programs only get to draw.** They can't write to your clipboard, read
+  the window title back into your shell, or "type" answers for you. Links
+  never open by themselves, and addresses that could fool you ask first and
+  show where they really go.
 * **Nothing leaves your machine.** No network access, no telemetry, no
-  update checks. Opening a link you Ctrl+clicked is the only thing that
-  ever goes out.
-* **Your secrets stay out of the clipboard.** Selecting text fills only the
-  PRIMARY selection, so clipboard managers don't keep the passwords and
-  tokens you select. Copying a large scrollback asks first, and a red dot
-  shows when a tab is being logged.
-* **Saved sessions that do something.** A saved session can run a command,
-  like `ssh admin@prod.example.com` or `toolbox enter dev`, with its own
-  colours and title (red for production, if you like). Open one from the ▾
-  next to the tabs, with Ctrl+Shift+S, or with `-load`.
-* **Shell integration.** With a one-line addition to your bash, zsh or fish
-  startup file, Ctrl+Shift+Up / Ctrl+Shift+Down jump between prompts, and a
-  long build that ends in a background tab tells you so.
-* **Your keys.** Every shortcut can be changed or turned off.
-* **PuTTY habits, modern terminal.** Select to copy, right-click to paste,
-  PuTTY's settings tree, saved sessions and pterm's command-line options,
-  plus tabs, find in scrollback, zoom, and light and dark themes that follow
-  your desktop.
-* **Light.** A tab with no new output does no work at all.
-* **Releases you can check.** Signed checksums on every release, packages
-  built in clean containers, a written
-  [threat model](docs/THREAT_MODEL.md), and a settings format that
-  stays compatible ([docs/SETTINGS_FORMAT.md](docs/SETTINGS_FORMAT.md)).
+  update checks. Other programs can't dump or trace moriartty to read your
+  scrollback. Releases are signed, and there is a written
+  [threat model](docs/THREAT_MODEL.md).
+
+![A paste with a hidden second line, shown and spelled out before anything runs](docs/screenshots/paste-warning.png)
+
+Also: tabs you can rename and drag between windows, find in scrollback,
+zoom, shell integration (jump between prompts, hear when a long command
+ends), shortcuts you can change, Catppuccin, Gruvbox, Nord, Tokyo Night,
+Dracula and more, light and dark themes that follow your desktop. A tab with
+no new output does no work at all.
+
+## Try it
+
+Run [docs/try-it.sh](docs/try-it.sh) in the terminal you use now, then in
+moriartty, and compare. It checks four ways a program's output or a paste
+can turn against you. It is short and harmless; read it before you run it.
+
+```sh
+bash docs/try-it.sh
+```
+
+## Not for you if…
+
+* **you want split panes.** moriartty has tabs and windows; run tmux or
+  zellij inside it.
+* **you want font ligatures.** VTE, the GTK terminal engine moriartty uses,
+  doesn't draw them.
+* **you want a Flatpak.** A sandboxed terminal has to run your shell outside
+  the sandbox (`flatpak-spawn --host`), which makes the sandbox misleading.
+  Native packages only.
+* **you want a built-in SSH client.** Sessions run your own `ssh`, with your
+  keys, agent and `~/.ssh/config`. There is no SSH code in moriartty to
+  trust.
+* **you're on Windows or macOS.** moriartty is for Linux; on Windows, PuTTY
+  is right there.
 
 ## Features
 
@@ -48,17 +115,21 @@ A fast, private-by-default terminal emulator for Linux, inspired by PuTTY's
   are named like kitty's: the title the program sets, otherwise "program:
   directory" (`bash: ~/src`, `vim: ~/src`). A bell in a background tab makes
   its name bold.
+* **Rename a tab** by double-clicking it, with Ctrl+Shift+R or from the
+  menu. An empty name goes back to naming it after its program.
 * **Saved sessions**: the **▾** next to **+** lists them, and picking one
-  opens it in a new window (see [Saved sessions](#saved-sessions)).
+  opens it in a new tab, with its own colours and command (see
+  [Saved sessions](#saved-sessions)). The same menu lists the hosts in your
+  `~/.ssh/config`.
 * **Select to copy, right-click to paste** (PuTTY's "Compromise" mouse
   mode). Selections go to the PRIMARY selection only, so clipboard managers
   don't see them. Ctrl+Shift+C copies to the clipboard, and Settings →
   Selection can send every selection there too.
 * The title bar has the tabs, a **⚙ Settings** button and a **☰ menu**; the
   two buttons can be hidden for a minimal look. The same menu opens with
-  **Ctrl+Right-click**: Copy, Paste, Copy All, Find, Zoom, New Tab, New
-  Window, Saved Sessions, Close Tab, Detach Tab, Restart Shell, Settings,
-  Event Log, Clear Scrollback, Reset Terminal, Full Screen, About.
+  **Ctrl+Right-click**: Copy, Paste, Copy All, Find, Zoom, New Tab, Rename
+  Tab, New Window, Saved Sessions, Close Tab, Detach Tab, Restart Shell,
+  Settings, Event Log, Clear Scrollback, Reset Terminal, Full Screen, About.
 * **Find in scrollback** (Ctrl+Shift+F) and **font zoom** (Ctrl+= / Ctrl+- /
   Ctrl+0). New windows inherit the zoom level, and it can be saved as the
   default.
@@ -67,101 +138,41 @@ A fast, private-by-default terminal emulator for Linux, inspired by PuTTY's
 * **Works as your desktop's default terminal**, for "Open in Terminal" and
   apps that need a terminal (see below).
 * **Open in moriartty** from the right-click menu of a folder in Dolphin or
-  GNOME Files (see [below](#open-in-moriartty-from-your-file-manager)).
+  GNOME Files, in a new window or, if you like, a new tab (see
+  [below](#open-in-moriartty-from-your-file-manager)).
 * **Ctrl+click opens web links** in your default browser. Only
   `http`/`https` links are opened, and the full address is shown in a
   tooltip first. If a link can't be opened, moriartty says why.
 * **Follows your desktop's light or dark style** with the moriartty Dark
   and Light colours, and the title bar takes the terminal's colours.
-  Other schemes: PuTTY classic, Tango dark/light, Solarized dark/light,
-  Dracula. Picking a scheme, or any single colour, shows in the terminal
-  at once; Cancel undoes it. Optional background transparency
-  (Appearance → Background opacity).
+  Other schemes: Catppuccin Mocha and Latte, Gruvbox Dark, Nord, Tokyo
+  Night, Dracula, Solarized dark/light, Tango dark/light, PuTTY classic.
+  Picking a scheme, or any single colour, shows in the terminal at once;
+  Cancel undoes it. Optional background transparency (Appearance →
+  Background opacity).
 * **Drag tabs** to reorder them; the mouse wheel scrolls through them when
   they don't all fit.
 * **Detach and reattach tabs:** drag a tab out of the title bar (onto its own
   terminal or off the window) and it gets a window of its own; drag it onto
   another window and it joins that one. Its program and scrollback carry on.
   **Detach Tab** in the menu and Ctrl+Shift+D work without dragging. A tab
-  only joins a window with the same settings, so a production session's red
-  background can't quietly turn ordinary; zoom and window size don't count.
-  Dropped on any other window, it opens in a new one. Windows from another
-  `moriartty` command are separate programs and can't exchange tabs; those
-  from New Window can.
+  keeps its own settings wherever it goes, so a production session's red
+  background stays red, and the title bar takes the colours of the tab in
+  front. Windows from another `moriartty` command are separate programs and
+  can't exchange tabs; those from New Window can.
 * **Keyboard shortcuts you can change** (Terminal → Keyboard).
 * The settings follow PuTTY's tree: Session (shell, command, saved
   sessions, close on exit) · Logging · Terminal (Keyboard, Bell, Features) ·
   Window (Appearance, Behaviour, Selection, Colours).
-* "Default Settings" applies to every new window. **Apply** also saves the
-  settings to the session highlighted on the Session page: the window's own
-  session to begin with, or Default Settings. Clicking a session only
-  highlights it; double-click loads it.
-
-## Install on Fedora (COPR)
-
-```sh
-sudo dnf copr enable devl34n/Moriartty
-sudo dnf install moriartty
-```
-
-Updates then arrive with normal `dnf upgrade`.
-
-## Install on Arch Linux
-
-Download `moriartty-<version>-1-x86_64.pkg.tar.zst` from the
-[Releases page](https://github.com/devl34n/Moriartty/releases), check it as
-described [below](#install-a-prebuilt-package), then:
-
-```sh
-sudo pacman -U ./moriartty-*.pkg.tar.zst
-```
-
-## Install a prebuilt package
-
-Ready-made packages are on the
-[Releases page](https://github.com/devl34n/Moriartty/releases), with a
-`SHA256SUMS` file signed by the author (`SHA256SUMS.asc`). Download the
-package, both checksum files and `signing-key.asc`, then check the signature
-and the package:
-
-```sh
-gpg --import signing-key.asc                # once; compare the fingerprint
-                                            # with the one the author publishes
-gpg --verify SHA256SUMS.asc SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing
-sudo dnf install ./moriartty-*.rpm      # Fedora
-sudo apt install ./moriartty_*.deb      # Debian 13+ / Ubuntu 25.04+
-sudo pacman -U ./moriartty-*.pkg.tar.zst  # Arch Linux
-```
-
-## Build packages (from any Linux distribution)
-
-The packages are built inside containers of their target distribution, so
-the only thing you need is **podman** (or docker). Rust, GTK and the
-packaging tools are installed inside the container, not on your machine.
-
-```sh
-./build-rpm.sh     # Fedora container    -> dist/rpm/moriartty-<version>-1.fc*.x86_64.rpm
-./build-deb.sh     # Debian 13 container -> dist/deb/moriartty_<version>-1_amd64.deb
-./build-arch.sh    # Arch container      -> dist/arch/moriartty-<version>-1-x86_64.pkg.tar.zst
-```
-
-You can pass a different image to target another release:
-
-```sh
-./build-rpm.sh registry.fedoraproject.org/fedora:42
-./build-deb.sh docker.io/library/ubuntu:26.04
-```
-
-Targets need GTK ≥ 4.12 and VTE (GTK 4) ≥ 0.76; building needs Rust ≥ 1.92
-(for the gtk-rs 0.22 bindings). Current Fedora has all of them. On Debian 13
-`build-deb.sh` takes the compiler from trixie-backports, because Debian 13's
-own Rust (1.85) is too old; the package still only needs Debian 13's
-libraries. Ubuntu 26.04 works with its own Rust (the second example above).
-
-For development with a local toolchain: `cargo run`, `cargo test`.
+* "Default Settings" applies to every new window. The settings window
+  changes the tab it was opened from (and the other tabs of its session),
+  and **Apply** also saves the settings to the session highlighted on the
+  Session page: the tab's own session to begin with, or Default Settings.
+  Clicking a session only highlights it; double-click loads it.
 
 ## Saved sessions
+
+![moriartty settings window](docs/screenshots/settings.png)
 
 A saved session is a set of settings with a name: font, colours, logging,
 and optionally a **command to run instead of the shell**.
@@ -174,15 +185,46 @@ and optionally a **command to run instead of the shell**.
    **Ctrl+Shift+S**, from the menu's **Saved Sessions**, or with
    `moriartty -load "prod"`.
 
-A session opens in a new window, so all of its settings apply. New tabs and
-windows opened from it run the same command. The command is started
-directly, never through a shell: quotes group words, but `$variables`,
-pipes and `;` are not interpreted. Run `sh -c '...'` if you need them. If the
-program can't be found, the shell starts instead and the window says why.
+A session opens in a new tab of the window, with all of its settings: its
+colours, font and command. While it is in front, the title bar takes its
+colours too, so a red production tab is hard to miss among ordinary ones.
+New tabs and windows opened from that tab run the same command, and
+Ctrl+Shift+D moves it to a window of its own; `moriartty -load` opens it in
+a new window. Each tab keeps its own settings: the settings window changes
+the tab it was opened from and the other tabs of the same session.
+
+The command is started directly, never through a shell: quotes group
+words, but `$variables`, pipes and `;` are not interpreted. Run
+`sh -c '...'` if you need them. If the program can't be found, the shell
+starts instead and the tab says why.
+
+**Hosts from `~/.ssh/config`** are listed in the same menu, under the saved
+sessions: each opens a new tab running `ssh HOST`, named after the host,
+with your Default Settings. Only plain host names are listed (no `*` or
+`?` patterns), from your config and the files it includes. The file is only
+read.
+
+**Coming from PuTTY?** One command turns its saved SSH sessions into
+moriartty sessions:
+
+```sh
+moriartty -import-putty                 # from ~/.putty/sessions (PuTTY on Linux)
+moriartty -import-putty putty.reg       # exported from PuTTY on Windows
+```
+
+On Windows, export the sessions with
+`reg export HKCU\Software\SimonTatham\PuTTY\Sessions putty.reg` and copy
+the file over. Each session gets PuTTY's host, port, user name, colours,
+window size, scrollback and cursor, and runs `ssh`. Existing moriartty
+sessions are never replaced. Telnet and serial sessions are skipped, and
+forwarding, proxy, key file and logging settings are listed for you to set
+up in `~/.ssh/config` rather than carried over.
 
 ## Shell integration
 
-Add one line to your shell's startup file. The scripts mark each prompt and
+On the **Features** page of the settings, **Set Up Shell Integration…** adds
+the line that loads it to your shell's startup file, after showing you the
+file and the line. Or add it yourself; the scripts mark each prompt and
 command with invisible OSC 133 escape sequences, and only do so inside
 moriartty:
 
@@ -221,6 +263,7 @@ moriartty -dir ~/src -e make  # start in a directory
 moriartty -hold -e ./test.sh  # keep the window open after the program exits
 moriartty -ls                 # login shell
 moriartty -log ~/term.log     # log all output
+moriartty -import-putty       # copy PuTTY's saved sessions, then exit
 ```
 
 `-e` wins over a saved session's command. `man moriartty` has the details;
@@ -229,6 +272,60 @@ bash, zsh and fish complete the options and saved session names.
 `-title`, `-geometry`, `-hold`, `-ls` and `-log` are for that window and any
 New Window from it. Its settings window starts with no session highlighted, so
 Apply saves them nowhere unless you highlight a session.
+
+## Check a download
+
+Each release has a `SHA256SUMS` file signed by the author
+(`SHA256SUMS.asc`) and the public key (`signing-key.asc`). The key's
+fingerprint is:
+
+```
+DA8A DAA9 F8C1 EEA1 3C31  C3DC 02F5 0009 0563 E778
+```
+
+(ed25519, created 2026-10-19, expires 2028-10-18.)
+
+It is also in [SECURITY.md](SECURITY.md) and on the author's GitHub
+profile. Download the package, both checksum files and `signing-key.asc`,
+then:
+
+```sh
+gpg --import signing-key.asc                # once; compare its fingerprint with the one above
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+sudo dnf install ./moriartty-*.rpm          # Fedora
+sudo apt install ./moriartty_*.deb          # Debian 13+ / Ubuntu 26.04+
+sudo pacman -U ./moriartty-*.pkg.tar.zst    # Arch Linux
+```
+
+## Build packages (from any Linux distribution)
+
+The packages are built inside containers of their target distribution, so
+the only thing you need is **podman** (or docker). Rust, GTK and the
+packaging tools are installed inside the container, not on your machine.
+
+```sh
+./build-rpm.sh     # Fedora container    -> dist/rpm/moriartty-<version>-1.fc*.x86_64.rpm
+./build-deb.sh     # Debian 13 container -> dist/deb/moriartty_<version>-1_amd64.deb
+./build-arch.sh    # Arch container      -> dist/arch/moriartty-<version>-1-x86_64.pkg.tar.zst
+```
+
+You can pass a different image to target another release:
+
+```sh
+./build-rpm.sh registry.fedoraproject.org/fedora:42
+./build-deb.sh docker.io/library/ubuntu:24.04    # Ubuntu 24.04, Mint 22, Pop!_OS, ...
+./build-deb.sh docker.io/library/ubuntu:26.04
+```
+
+Targets need GTK ≥ 4.12 and VTE (GTK 4) ≥ 0.76; building needs Rust ≥ 1.92
+(for the gtk-rs 0.22 bindings). Current Fedora has all of them. On Debian 13
+`build-deb.sh` takes the compiler from trixie-backports, because Debian 13's
+own Rust (1.85) is too old; on Ubuntu 24.04 it installs Rust 1.92 with
+rustup, for the build only. Either way the package only needs the target's
+own libraries.
+
+For development with a local toolchain: `cargo run`, `cargo test`.
 
 ## Documentation
 
@@ -277,6 +374,14 @@ moriartty**: a terminal opens in that folder.
 The folder is handed to `moriartty -dir` as one argument, never through a
 shell, so a folder's name can't run anything.
 
+**A new tab instead of a new window:** turn on **Open folders from the file
+manager in a new tab** (Settings → Window → Behaviour) and save it to
+Default Settings. The folder then opens in a new tab of the moriartty window
+you used last, with Default Settings (never a saved session's colours or
+command). If moriartty isn't running, a new window opens as before. The
+folder reaches the running moriartty through a socket in your private
+runtime directory, and nothing but the folder is passed.
+
 ## Shortcuts
 
 These are the defaults. Change or turn off any of them in Settings →
@@ -293,6 +398,7 @@ turns a shortcut off.
 | Ctrl+click | Open the web link under the pointer |
 | Ctrl+Shift+T | New tab in the same directory |
 | Ctrl+Shift+W | Close tab (asks first if a program is running) |
+| Ctrl+Shift+R | Rename tab (or double-click it) |
 | Ctrl+PgUp / Ctrl+PgDn, Ctrl+Shift+Tab / Ctrl+Tab | Previous / next tab (with two or more tabs) |
 | Ctrl+Shift+PgUp / Ctrl+Shift+PgDn | Move tab left / right |
 | Ctrl+Shift+D | Detach the tab into a new window (with two or more tabs) |
@@ -347,6 +453,11 @@ turns a shortcut off.
   from the start, and launcher variables such as `XDG_ACTIVATION_TOKEN` are
   not passed on. A program that ignores the hangup when its tab closes is
   killed two seconds later.
+* **Imported and listed hosts:** only plain host names are taken from
+  `~/.ssh/config` and from PuTTY's sessions, so none can turn into an option
+  for `ssh`. Importing never replaces a session, and nothing that widens
+  access (agent or X11 forwarding, port forwardings, proxies) is carried
+  over.
 * **Process:** moriartty is non-dumpable (`PR_SET_DUMPABLE=0`), so there are
   no core dumps of your scrollback and other programs running as you can't
   ptrace it. Menu actions aren't offered on the session bus, so those programs
@@ -358,9 +469,12 @@ turns a shortcut off.
 moriartty keeps what PuTTY users rely on: the settings tree, saved sessions,
 pterm's command-line options and the mouse model. On purpose, it also:
 
-* has **tabs**, named after the program and directory they run in;
+* has **tabs**, named after the program and directory they run in, or
+  whatever you rename them to;
 * lets a saved session **run a command** (your `ssh` sessions, without an
-  SSH client built in), opened from a drop-down next to the tabs;
+  SSH client built in), opened from a drop-down next to the tabs, which also
+  lists your `~/.ssh/config` hosts;
+* can **import PuTTY's saved sessions** (`-import-putty`);
 * adds **find in scrollback**, **font zoom**, **Ctrl+click web links**,
   **shell integration** and **changeable shortcuts**;
 * has no answerback string and never answers window-title queries (see

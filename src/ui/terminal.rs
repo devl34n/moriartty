@@ -31,7 +31,7 @@ use crate::marks::{Mark, Scanner};
 use crate::matching::{self, PCRE2_CASELESS, PCRE2_MULTILINE, PCRE2_UTF};
 use crate::paste::{has_hidden, paste_preview, sanitize_paste};
 use crate::pty::{self, ExitState, Pty, ReadStatus};
-use crate::storage;
+use crate::{sshconfig, storage, tabsock, validate};
 
 struct Session {
     pty: Pty,
@@ -61,6 +61,8 @@ pub struct TermWindow {
     css_class: String,
     /// The open settings window, so there is only ever one per window.
     settings_win: RefCell<Option<glib::WeakRef<gtk::ApplicationWindow>>>,
+    /// The tab settings it edits (see `settings_group`).
+    settings_win_group: RefCell<Weak<RefCell<Settings>>>,
     search_bar: gtk::SearchBar,
     search_entry: gtk::SearchEntry,
     search_case: gtk::CheckButton,
@@ -69,16 +71,21 @@ pub struct TermWindow {
     sessions_menu: gio::Menu,
     /// The ▾ next to the + button.
     sessions_btn: gtk::MenuButton,
-    settings: Rc<RefCell<Settings>>,
-    /// Keyboard shortcuts, from `settings` (see `rebuild_keymap`).
+    /// The settings of the window's first tab, until it has one. After that
+    /// the window follows the tab being shown (see `settings`).
+    initial_settings: Rc<RefCell<Settings>>,
+    /// Keyboard shortcuts, from the shown tab's settings (see `rebuild_keymap`).
     keymap: RefCell<Keymap>,
     /// In tab order, matching `strip`.
     tabs: RefCell<Vec<Rc<Tab>>>,
     force_close: Cell<bool>,
 }
 
-/// The window a tab is in. Replaced when the tab moves to another window, so
-/// read it through `Tab::win`, `Tab::window` and `Tab::settings`.
+/// The window a tab is in, and the tab's settings. Each tab has its own
+/// settings, shared with the tabs of the same session in that window, so
+/// changing them in the settings window changes those tabs together. Replaced
+/// when the tab moves to another window, so read it through `Tab::win`,
+/// `Tab::window` and `Tab::settings`.
 struct Home {
     win: Weak<TermWindow>,
     window: gtk::ApplicationWindow,
@@ -86,11 +93,11 @@ struct Home {
 }
 
 impl Home {
-    fn of(win: &Rc<TermWindow>) -> Self {
+    fn of(win: &Rc<TermWindow>, settings: Rc<RefCell<Settings>>) -> Self {
         Home {
             win: Rc::downgrade(win),
             window: win.window.clone(),
-            settings: win.settings.clone(),
+            settings,
         }
     }
 }
@@ -145,6 +152,13 @@ pub struct Tab {
     remote_title: RefCell<Option<String>>,
     /// "program: directory", used when the program sets no title.
     auto_title: RefCell<Option<String>>,
+    /// The name the user gave the tab (Rename Tab), which wins over all of
+    /// the above.
+    custom_name: RefCell<Option<String>>,
+    /// The open Rename Tab box, if any (see `show_rename`).
+    rename_pop: RefCell<Option<gtk::Popover>>,
+    /// When the tab's header was last pressed, to tell a double-click.
+    header_press: Cell<Option<Instant>>,
     /// Shell integration: reads the shell's marks in the output.
     marks: RefCell<Scanner>,
     /// Rows (absolute, as VTE counts them) of earlier prompts, oldest first.
@@ -165,6 +179,9 @@ thread_local! {
     static URL_REGEX: OnceCell<Result<vte::Regex, String>> = const { OnceCell::new() };
     /// The tab being dragged by its header, if any.
     static TAB_DRAG: RefCell<Option<TabDrag>> = const { RefCell::new(None) };
+    /// Every terminal window of this process, for folders from the file
+    /// manager (see `open_folder_tab`).
+    static WINDOWS: RefCell<Vec<Weak<TermWindow>>> = const { RefCell::new(Vec::new()) };
 }
 
 struct TabDrag {
@@ -304,6 +321,10 @@ const MAX_EVENTS: usize = 1000;
 const MAX_PROMPTS: usize = 10_000;
 /// Copy All asks first above this many lines of scrollback.
 const COPY_ALL_ASK_LINES: u64 = 1000;
+/// Longest name a user can give a tab.
+const MAX_TAB_NAME: usize = 100;
+/// Two presses on a tab within this time are a double-click (rename).
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 /// The title bar and tabs, as one slim row (about 25px). GTK's defaults are
 /// sized for touch screens, so every part that sets the bar's height gets
@@ -394,8 +415,9 @@ fn load_chrome_css() {
     );
 }
 
-/// The saved sessions, for the menus that list them. Read each time such a
-/// menu opens, so sessions saved meanwhile (in any window) show up.
+/// The saved sessions, for the menus that list them, and the hosts in
+/// ~/.ssh/config. Read each time such a menu opens, so sessions saved
+/// meanwhile (in any window) and new hosts show up.
 fn fill_sessions_menu(menu: &gio::Menu) {
     let list = gio::Menu::new();
     for name in storage::list_sessions() {
@@ -404,6 +426,15 @@ fn fill_sessions_menu(menu: &gio::Menu) {
         item.set_action_and_target_value(Some("term.open-session"), Some(&name.to_variant()));
         list.append_item(&item);
     }
+    // Each opens as `ssh HOST`, so only when ssh is there to run.
+    let hosts = gio::Menu::new();
+    if validate::find_in_path("ssh").is_some() {
+        for host in sshconfig::hosts() {
+            let item = gio::MenuItem::new(Some(&host.replace('_', "__")), None);
+            item.set_action_and_target_value(Some("term.open-ssh-host"), Some(&host.to_variant()));
+            hosts.append_item(&item);
+        }
+    }
     let manage = gio::Menu::new();
     manage.append(
         Some("_Manage Saved Sessions…"),
@@ -411,6 +442,9 @@ fn fill_sessions_menu(menu: &gio::Menu) {
     );
     menu.remove_all();
     menu.append_section(None, &list);
+    if hosts.n_items() > 0 {
+        menu.append_section(Some("SSH hosts (~/.ssh/config)"), &hosts);
+    }
     menu.append_section(None, &manage);
 }
 
@@ -432,6 +466,7 @@ fn build_menu(sessions: &gio::Menu) -> gio::Menu {
 
     let session = gio::Menu::new();
     session.append(Some("New _Tab"), Some("term.new-tab"));
+    session.append(Some("Re_name Tab…"), Some("term.rename-tab"));
     session.append(Some("Ne_w Window"), Some("term.new-window"));
     session.append_submenu(Some("Sa_ved Sessions"), sessions);
     session.append(Some("Clos_e Tab"), Some("term.close-tab"));
@@ -495,6 +530,18 @@ pub fn open(
     command: Option<Vec<String>>,
     cwd: Option<PathBuf>,
 ) {
+    open_window(app, settings, command, cwd, None);
+}
+
+/// A new window with one tab. `startup_id` is the desktop's activation
+/// token from whoever asked for it, so the window may come to the front.
+fn open_window(
+    app: &gtk::Application,
+    settings: Settings,
+    command: Option<Vec<String>>,
+    cwd: Option<PathBuf>,
+    startup_id: Option<&str>,
+) -> Rc<Tab> {
     let tw = TermWindow::new(app, settings);
     let key_problems = tw.rebuild_keymap();
     let tab = tw.add_tab(command, cwd);
@@ -504,7 +551,66 @@ pub fn open(
         tab.log_event(&n);
         tab.feed_status(&n);
     }
+    if let Some(id) = startup_id {
+        tw.window.set_startup_id(id);
+    }
     tw.window.present();
+    listen_for_folders(app);
+    tab
+}
+
+/// Take folders handed over by `moriartty -tab` from the file manager, if
+/// Default Settings ask for it and no other moriartty does (see `tabsock`).
+fn listen_for_folders(app: &gtk::Application) {
+    let app = app.clone();
+    tabsock::listen(move |req| open_folder_tab(&app, req));
+}
+
+/// A folder from the file manager, handed over by another moriartty. It
+/// opens in a new tab of the window used last, with Default Settings, as a
+/// window opened for it would have: a session's command or colours never
+/// apply to it. Without a window it gets a new one.
+fn open_folder_tab(app: &gtk::Application, req: tabsock::Request) -> bool {
+    if !req.dir.is_dir() {
+        return false;
+    }
+    let defaults = storage::load_default();
+    let windows: Vec<Rc<TermWindow>> =
+        WINDOWS.with_borrow(|l| l.iter().filter_map(Weak::upgrade).collect());
+    // GTK lists the windows most recently used first.
+    let target = app
+        .windows()
+        .into_iter()
+        .filter(|w| w.is_visible())
+        .find_map(|w| {
+            windows
+                .iter()
+                .find(|tw| tw.window.upcast_ref::<gtk::Window>() == &w)
+                .cloned()
+        });
+    let note = format!("Opened from the file manager, in {}", req.dir.display());
+    match target {
+        Some(tw) => {
+            if let Some(id) = &req.activation_token {
+                tw.window.set_startup_id(id);
+            }
+            let group = tw.settings_group(defaults);
+            let tab = tw.add_tab_with(group, None, Some(req.dir));
+            tab.log_event(&note);
+            tw.window.present();
+        }
+        None => {
+            let tab = open_window(
+                app,
+                defaults,
+                None,
+                Some(req.dir),
+                req.activation_token.as_deref(),
+            );
+            tab.log_event(&note);
+        }
+    }
+    true
 }
 
 // ====================================================================== window
@@ -650,17 +756,22 @@ impl TermWindow {
             css,
             css_class,
             settings_win: RefCell::new(None),
+            settings_win_group: RefCell::new(Weak::new()),
             search_bar,
             search_entry,
             search_case,
             sessions_menu,
             sessions_btn,
-            settings: Rc::new(RefCell::new(settings)),
+            initial_settings: Rc::new(RefCell::new(settings)),
             keymap: RefCell::new(Keymap::default()),
             tabs: RefCell::new(Vec::new()),
             force_close: Cell::new(false),
         });
 
+        WINDOWS.with_borrow_mut(|l| {
+            l.retain(|w| w.strong_count() > 0);
+            l.push(Rc::downgrade(&tw));
+        });
         tw.apply_window_settings();
         tw.connect_signals();
         tw.connect_tab_drops();
@@ -677,8 +788,31 @@ impl TermWindow {
         tw
     }
 
+    /// The settings of the tab being shown: the window's look and shortcuts,
+    /// and its settings window, follow them. Before the first tab, the ones
+    /// the window was opened with.
+    fn settings(&self) -> Rc<RefCell<Settings>> {
+        self.current_tab()
+            .map_or_else(|| self.initial_settings.clone(), |t| t.settings())
+    }
+
+    /// The settings a new tab with `s` gets: those of a tab in this window
+    /// that has the same ones (the same session), so the settings window
+    /// changes them together, else a copy of its own.
+    fn settings_group(&self, s: Settings) -> Rc<RefCell<Settings>> {
+        self.tabs_snapshot()
+            .into_iter()
+            .map(|t| t.settings())
+            .find(|g| {
+                let g = g.borrow();
+                g.session == s.session && g.shares_tabs_with(&s)
+            })
+            .unwrap_or_else(|| Rc::new(RefCell::new(s)))
+    }
+
     fn apply_window_settings(&self) {
-        let s = self.settings.borrow();
+        let settings = self.settings();
+        let s = settings.borrow();
         self.title_buttons.set_visible(s.title_buttons);
         let c = s.active_colours(style::dark());
         let cls = &self.css_class;
@@ -739,12 +873,13 @@ impl TermWindow {
         super::debug(format!("{}: restyle done", self.css_class));
     }
 
-    /// Live preview from the settings window. Only the look changes; Apply
-    /// makes it stick, and closing the settings window without applying
-    /// previews the old settings again.
-    fn preview(&self, s: &Settings) {
+    /// Live preview from the settings window, for the tabs whose settings
+    /// it edits (`group`). Only the look changes; Apply makes it stick, and
+    /// closing the settings window without applying previews the old
+    /// settings again.
+    fn preview(&self, group: &Rc<RefCell<Settings>>, s: &Settings) {
         {
-            let mut cur = self.settings.borrow_mut();
+            let mut cur = group.borrow_mut();
             cur.auto_colours = s.auto_colours;
             cur.colours = s.colours.clone();
             cur.bold_as_colour = s.bold_as_colour;
@@ -755,12 +890,23 @@ impl TermWindow {
 
     // ------------------------------------------------------------------ tabs
 
+    /// A new tab with the shown tab's settings (New Tab).
     fn add_tab(
         self: &Rc<Self>,
         command: Option<Vec<String>>,
         start_dir: Option<PathBuf>,
     ) -> Rc<Tab> {
-        let tab = Tab::new(self, command, start_dir);
+        self.add_tab_with(self.settings(), command, start_dir)
+    }
+
+    /// A new tab with these settings (a saved session, a host, ...).
+    fn add_tab_with(
+        self: &Rc<Self>,
+        settings: Rc<RefCell<Settings>>,
+        command: Option<Vec<String>>,
+        start_dir: Option<PathBuf>,
+    ) -> Rc<Tab> {
+        let tab = Tab::new(self, settings, command, start_dir);
         self.insert_tab(&tab, None);
         glib::spawn_future_local(tab.clone().start());
         tab
@@ -802,6 +948,10 @@ impl TermWindow {
         tab.attention.set(false);
         tab.update_label();
         self.show_tab_chrome(tab);
+        // The window's look and shortcuts are the shown tab's: a red
+        // production session's title bar is red while it is in front.
+        self.apply_window_settings();
+        let _ = self.rebuild_keymap();
         let (w, t) = (Rc::downgrade(self), Rc::downgrade(tab));
         glib::idle_add_local_once(move || {
             let (Some(win), Some(tab)) = (w.upgrade(), t.upgrade()) else {
@@ -859,7 +1009,7 @@ impl TermWindow {
     /// Close a tab, asking first if a program is running in it.
     fn close_tab(self: &Rc<Self>, tab: &Rc<Tab>) {
         let busy = tab.has_foreground_job();
-        if busy && self.settings.borrow().warn_on_close {
+        if busy && tab.settings().borrow().warn_on_close {
             let (win, tab) = (self.clone(), tab.clone());
             glib::spawn_future_local(async move {
                 let r = ask(
@@ -890,7 +1040,7 @@ impl TermWindow {
         }
         tab.shutdown();
         let next = self.take_tab(tab);
-        tab.popover.unparent();
+        tab.drop_popovers();
         self.after_tab_left(next);
     }
 
@@ -926,21 +1076,12 @@ impl TermWindow {
         }
     }
 
-    /// Whether a tab may move here. Settings belong to a window, so a moved
-    /// tab takes on its new window's. Only windows with the same settings
-    /// take it: a production session's red background must not turn into an
-    /// ordinary look, and Restart Shell must not run something else.
-    fn accepts_tab(&self, tab: &Tab) -> bool {
-        self.settings
-            .borrow()
-            .shares_tabs_with(&tab.settings().borrow())
-    }
-
     /// Move a tab, with its running program and scrollback, to another
     /// window, at position `at` or else last. This window closes if it was
     /// the last one here.
     fn move_tab_to_window(self: &Rc<Self>, tab: &Rc<Tab>, to: &Rc<TermWindow>, at: Option<usize>) {
         tab.popover.popdown();
+        tab.close_rename();
         // This window's find bar highlighted a match in it.
         if self.search_bar.is_search_mode() && self.is_current(tab) {
             tab.clear_search();
@@ -956,17 +1097,27 @@ impl TermWindow {
         to.window.present();
     }
 
-    /// Give a tab a new window of its own, with this window's settings. It
-    /// keeps its size: a terminal asks for the columns and rows it has.
+    /// Give a tab a new window of its own. It keeps its settings and its
+    /// size: a terminal asks for the columns and rows it has.
     fn detach_tab(self: &Rc<Self>, tab: &Rc<Tab>) {
         if self.tab_count() < 2 {
             return;
         }
-        let s = self.settings.borrow().clone();
+        let s = tab.settings().borrow().clone();
         let to = TermWindow::new(&self.app, s);
         // Bad shortcuts were reported when this window loaded the same ones.
         let _ = to.rebuild_keymap();
         self.move_tab_to_window(tab, &to, None);
+    }
+
+    /// Rename a tab (menu, Ctrl+Shift+R, or a double-click on it).
+    fn rename_tab(self: &Rc<Self>, tab: &Rc<Tab>) {
+        self.select_tab(tab);
+        // From idle, after select_tab's own: a menu that started this gives
+        // the focus back to the terminal as it closes, which would take it
+        // from the box.
+        let tab = tab.clone();
+        glib::idle_add_local_once(move || tab.show_rename());
     }
 
     /// Ctrl+PgUp / Ctrl+PgDn / Ctrl+Tab, wrapping around at the ends.
@@ -1063,10 +1214,8 @@ impl TermWindow {
         let Some(tab) = dragged_tab() else {
             return gdk::DragAction::empty();
         };
+        // Any window takes it: a tab keeps its own settings wherever it goes.
         if self.tab_index(&tab).is_none() {
-            if !self.accepts_tab(&tab) {
-                return gdk::DragAction::empty();
-            }
             self.bar.add_css_class(DROP_CLASS);
             return gdk::DragAction::MOVE;
         }
@@ -1090,9 +1239,6 @@ impl TermWindow {
         if self.tab_index(&tab).is_some() {
             // Already in place: tab_drag_over moved it along the way.
             return self.strip_x_at(x, y).is_some();
-        }
-        if !self.accepts_tab(&tab) {
-            return false;
         }
         let at = self.strip_x_at(x, y).map(|x| self.drop_index(&tab, x));
         set_drag_end(DragEnd::Attach(Rc::downgrade(self), at));
@@ -1143,7 +1289,8 @@ impl TermWindow {
     /// problems found; bad entries are skipped, never fatal.
     fn rebuild_keymap(&self) -> Vec<String> {
         let (map, problems) = {
-            let s = self.settings.borrow();
+            let settings = self.settings();
+            let s = settings.borrow();
             Keymap::new(&s.keys, s.fullscreen_on_alt_enter)
         };
         *self.keymap.borrow_mut() = map;
@@ -1190,6 +1337,11 @@ impl TermWindow {
             }
             Action::NewWindow => self.new_window(),
             Action::Sessions => self.sessions_btn.popup(),
+            Action::RenameTab => {
+                if let Some(tab) = self.current_tab() {
+                    self.rename_tab(&tab);
+                }
+            }
             Action::PreviousTab
             | Action::NextTab
             | Action::MoveTabLeft
@@ -1243,7 +1395,7 @@ impl TermWindow {
             let tw = &strong;
             let tabs = tw.tabs_snapshot();
             let busy = tabs.iter().filter(|t| t.has_foreground_job()).count();
-            if !tw.force_close.get() && busy > 0 && tw.settings.borrow().warn_on_close {
+            if !tw.force_close.get() && busy > 0 && tw.settings().borrow().warn_on_close {
                 let detail = if tabs.len() == 1 {
                     "A program is still running in it and will be terminated.".to_string()
                 } else if busy == 1 {
@@ -1277,7 +1429,7 @@ impl TermWindow {
             for t in &tabs {
                 t.closed.set(true);
                 t.shutdown();
-                t.popover.unparent();
+                t.drop_popovers();
             }
             glib::Propagation::Proceed
         });
@@ -1288,7 +1440,7 @@ impl TermWindow {
             gtk::style_context_remove_provider_for_display(&WidgetExt::display(win), &css);
             if let Some(tw) = w.upgrade() {
                 for t in tw.tabs_snapshot() {
-                    t.popover.unparent();
+                    t.drop_popovers();
                 }
             }
         });
@@ -1388,16 +1540,13 @@ impl TermWindow {
         }
     }
 
-    /// Font zoom: 1 bigger, -1 smaller, 0 back to normal. Stored in the
-    /// window's settings, so it applies to all its tabs, New Window inherits
-    /// it and the settings dialog can save it as the default.
+    /// Font zoom: 1 bigger, -1 smaller, 0 back to normal. For every tab in
+    /// the window, stored in their settings, so New Window inherits it and
+    /// the settings dialog can save it as the default.
     fn zoom(&self, step: i32) {
-        let zoom = {
-            let mut s = self.settings.borrow_mut();
-            s.font_zoom = next_zoom(s.font_zoom, step);
-            s.font_zoom
-        };
+        let zoom = next_zoom(self.settings().borrow().font_zoom, step);
         for tab in self.tabs_snapshot() {
+            tab.settings().borrow_mut().font_zoom = zoom;
             tab.term.set_font_scale(f64::from(zoom) / 100.0);
             tab.check_size_after_layout();
         }
@@ -1457,6 +1606,20 @@ impl TermWindow {
             }
         });
         self.actions.add_action(&open_session);
+        // A host from ~/.ssh/config, from the same menu.
+        let open_host = gio::SimpleAction::new("open-ssh-host", Some(glib::VariantTy::STRING));
+        let w = Rc::downgrade(self);
+        open_host.connect_activate(move |_, host| {
+            if let (Some(tw), Some(host)) = (w.upgrade(), host.and_then(|v| v.get::<String>())) {
+                tw.open_ssh_host(&host);
+            }
+        });
+        self.actions.add_action(&open_host);
+        self.add_action("rename-tab", |tw| {
+            if let Some(tab) = tw.current_tab() {
+                tw.rename_tab(&tab);
+            }
+        });
         self.add_tab_action("event-log", |t| t.show_event_log());
         self.add_tab_action("restart", |t| t.restart());
         self.add_action("find", |tw| tw.show_search());
@@ -1483,49 +1646,69 @@ impl TermWindow {
                 .program_name("moriartty")
                 .logo_icon_name(crate::APP_ID)
                 .version(env!("CARGO_PKG_VERSION"))
-                .comments("A fast, private-by-default terminal inspired by PuTTY's pterm")
+                .comments("A private-by-default terminal inspired by PuTTY")
                 // Not license_type, which adds "See the ... for details".
                 .copyright("This program comes with absolutely no warranty.")
                 .build()
                 .present();
         });
         self.add_action("change-settings", |tw| {
+            // The settings of the tab being shown, and of the tabs of the
+            // same session in this window, which share them.
+            let group = tw.settings();
             // One settings window per terminal window. One that is no
             // longer shown has gone (destroyed, or on its way): never
             // present that again, open a new one instead.
             let stored = tw.settings_win.borrow().as_ref().and_then(|w| w.upgrade());
             if let Some(win) = stored.filter(|w| w.is_visible()) {
-                win.present();
-                return;
+                let same = tw
+                    .settings_win_group
+                    .borrow()
+                    .upgrade()
+                    .is_some_and(|g| Rc::ptr_eq(&g, &group));
+                if same {
+                    win.present();
+                    return;
+                }
+                // It is for another tab's settings: closing it (not
+                // destroying it) puts that tab's look back. Then one for
+                // this tab.
+                win.close();
             }
             let (wa, wp) = (Rc::downgrade(tw), Rc::downgrade(tw));
-            let s = tw.settings.borrow().clone();
+            let (ga, gp) = (group.clone(), group.clone());
+            let s = group.borrow().clone();
             let win = config_dialog::show(
                 &tw.app,
                 s,
                 Mode::Reconfigure {
                     apply: Rc::new(move |new| {
                         if let Some(tw) = wa.upgrade() {
-                            tw.reconfigure(new);
+                            tw.reconfigure(&ga, new);
                         }
                     }),
                     preview: Rc::new(move |s: &Settings| {
                         if let Some(tw) = wp.upgrade() {
-                            tw.preview(s);
+                            tw.preview(&gp, s);
                         }
                     }),
                 },
             );
             // Forget it once destroyed: a destroyed window can linger in
             // memory, and presenting it again leaves a dead window that
-            // no button closes.
-            let w = Rc::downgrade(tw);
+            // no button closes. Only if it is still the one stored: one for
+            // another tab may already have taken its place.
+            let (w, me) = (Rc::downgrade(tw), win.downgrade());
             win.connect_destroy(move |_| {
                 if let Some(tw) = w.upgrade() {
-                    tw.settings_win.borrow_mut().take();
+                    let mut stored = tw.settings_win.borrow_mut();
+                    if stored.as_ref().and_then(|s| s.upgrade()) == me.upgrade() {
+                        stored.take();
+                    }
                 }
             });
             *tw.settings_win.borrow_mut() = Some(win.downgrade());
+            *tw.settings_win_group.borrow_mut() = Rc::downgrade(&group);
         });
         self.set_action_enabled("restart", false);
     }
@@ -1543,7 +1726,7 @@ impl TermWindow {
     }
 
     fn new_window(&self) {
-        let s = self.settings.borrow().clone();
+        let s = self.settings().borrow().clone();
         open(&self.app, s, None, self.current_cwd());
     }
 
@@ -1552,28 +1735,58 @@ impl TermWindow {
         self.add_tab(None, cwd);
     }
 
-    /// A saved session, in a new window: settings belong to a window, so
-    /// the session's colours and command apply in full, as in PuTTY.
-    fn open_session(&self, name: &str) {
+    /// A saved session, in a new tab of this window, with all of its
+    /// settings: its colours and the command it runs, as in PuTTY. The
+    /// window's title bar takes its colours while it is shown.
+    fn open_session(self: &Rc<Self>, name: &str) {
         match storage::load_session(name) {
-            Ok(s) => open(&self.app, s, None, self.current_cwd()),
+            Ok(s) => {
+                let group = self.settings_group(s);
+                self.add_tab_with(group, None, self.current_cwd());
+            }
             Err(e) => super::message(&self.window, "Could not open the session", &e),
         }
     }
 
-    fn reconfigure(&self, new: Settings) {
-        *self.settings.borrow_mut() = new;
+    /// A host from ~/.ssh/config, in a new tab running `ssh HOST`, with
+    /// Default Settings and named after the host. Like a command-line
+    /// option, the command is for that tab only: its settings window starts
+    /// with no session highlighted, so Apply can't save `ssh HOST` into
+    /// Default Settings by accident.
+    fn open_ssh_host(self: &Rc<Self>, host: &str) {
+        if !sshconfig::is_plain_alias(host) {
+            return;
+        }
+        let mut s = storage::load_default();
+        s.command = vec!["ssh".into(), host.into()];
+        s.wintitle = host.into();
+        s.session = None;
+        s.cli_options = true;
+        let group = self.settings_group(s);
+        self.add_tab_with(group, None, self.current_cwd());
+    }
+
+    /// Apply from the settings window: new settings for the tabs that share
+    /// `group` (the tab it was opened from, and the others of its session).
+    fn reconfigure(&self, group: &Rc<RefCell<Settings>>, new: Settings) {
+        *group.borrow_mut() = new;
         self.apply_window_settings();
         let key_problems = self.rebuild_keymap();
         for tab in self.tabs_snapshot() {
             tab.apply_appearance();
             tab.check_size_after_layout();
             tab.update_title();
-            tab.log_event("Settings changed (shell, command and logging changes apply on restart)");
-            for p in &key_problems {
-                tab.log_event(p);
+            if Rc::ptr_eq(&tab.settings(), group) {
+                tab.log_event(
+                    "Settings changed (shell, command and logging changes apply on restart)",
+                );
+                for p in &key_problems {
+                    tab.log_event(p);
+                }
             }
         }
+        // Default Settings may have just turned folder tabs on.
+        listen_for_folders(&self.app);
     }
 }
 
@@ -1582,11 +1795,12 @@ impl TermWindow {
 impl Tab {
     fn new(
         win: &Rc<TermWindow>,
+        settings: Rc<RefCell<Settings>>,
         command: Option<Vec<String>>,
         start_dir: Option<PathBuf>,
     ) -> Rc<Self> {
         let (columns, rows) = {
-            let s = win.settings.borrow();
+            let s = settings.borrow();
             (s.columns, s.rows)
         };
         let term = vte::Terminal::new();
@@ -1650,7 +1864,9 @@ impl Tab {
         let close_btn = gtk::Button::from_icon_name("window-close-symbolic");
         close_btn.set_has_frame(false);
         close_btn.set_focus_on_click(false);
-        close_btn.set_tooltip_text(Some("Close tab (Ctrl+Shift+W, or middle-click the tab)"));
+        close_btn.set_tooltip_text(Some(
+            "Close tab (Ctrl+Shift+W, or middle-click the tab). Double-click the tab to rename it.",
+        ));
         close_btn.update_property(&[gtk::accessible::Property::Label("Close tab")]);
         let log_icon = gtk::Image::from_icon_name("media-record-symbolic");
         log_icon.add_css_class("moriartty-log");
@@ -1671,7 +1887,7 @@ impl Tab {
         popover.set_halign(gtk::Align::Start);
 
         let tab = Rc::new(Tab {
-            home: RefCell::new(Home::of(win)),
+            home: RefCell::new(Home::of(win, settings)),
             page,
             header,
             label,
@@ -1704,6 +1920,9 @@ impl Tab {
             attention: Cell::new(false),
             remote_title: RefCell::new(None),
             auto_title: RefCell::new(None),
+            custom_name: RefCell::new(None),
+            rename_pop: RefCell::new(None),
+            header_press: Cell::new(None),
             marks: RefCell::new(Scanner::default()),
             prompt_rows: RefCell::new(VecDeque::new()),
             prompt_open: Cell::new(false),
@@ -1763,6 +1982,16 @@ impl Tab {
             }
             g.set_state(gtk::EventSequenceState::Claimed);
             win.select_tab(&tab);
+            // A second press right after the first: rename the tab.
+            let now = Instant::now();
+            let again = tab
+                .header_press
+                .replace(Some(now))
+                .is_some_and(|t| now.duration_since(t) <= DOUBLE_CLICK);
+            if again {
+                tab.header_press.set(None);
+                win.rename_tab(&tab);
+            }
         });
         tab.header.add_controller(press.clone());
         // In one group, so claiming the press leaves the drag source working
@@ -1795,11 +2024,14 @@ impl Tab {
         self.home.borrow().settings.clone()
     }
 
-    /// This tab now belongs to `win`. The context menu lists the new
-    /// window's saved sessions; its actions follow the widget tree by
-    /// themselves.
+    /// This tab now belongs to `win`. It keeps its settings, shared with the
+    /// tabs of the same session there if it has any, never with the window
+    /// it left. The context menu lists the new window's saved sessions; its
+    /// actions follow the widget tree by themselves.
     fn enter_window(&self, win: &Rc<TermWindow>) {
-        *self.home.borrow_mut() = Home::of(win);
+        let s = self.settings().borrow().clone();
+        let group = win.settings_group(s);
+        *self.home.borrow_mut() = Home::of(win, group);
         self.popover
             .set_menu_model(Some(&build_menu(&win.sessions_menu)));
     }
@@ -1982,10 +2214,24 @@ impl Tab {
         }
     }
 
-    /// The tab's name: the title the program set (unless that is turned
-    /// off), else the -title / Window title setting, else "program:
-    /// directory" like kitty.
+    /// The tab's name: the one the user gave it, else its automatic name.
     fn title(&self) -> String {
+        let base = self
+            .custom_name
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| self.automatic_name());
+        if self.ended.get() {
+            format!("{base} (inactive)")
+        } else {
+            base
+        }
+    }
+
+    /// The name a tab has unless the user renamed it: the title the program
+    /// set (unless that is turned off), else the -title / Window title
+    /// setting, else "program: directory" like kitty.
+    fn automatic_name(&self) -> String {
         let settings = self.settings();
         let s = settings.borrow();
         let remote = self
@@ -1993,15 +2239,109 @@ impl Tab {
             .borrow()
             .clone()
             .filter(|_| !s.no_remote_wintitle);
-        let base = remote
+        remote
             .or_else(|| (!s.wintitle.is_empty()).then(|| strip_controls(&s.wintitle, 200)))
             .or_else(|| self.auto_title.borrow().clone())
-            .unwrap_or_else(|| "moriartty".to_string());
-        if self.ended.get() {
-            format!("{base} (inactive)")
-        } else {
-            base
+            .unwrap_or_else(|| "moriartty".to_string())
+    }
+
+    /// Rename the tab; an empty name goes back to the automatic one.
+    fn set_custom_name(&self, text: &str) {
+        let name = strip_controls(text, MAX_TAB_NAME).trim().to_string();
+        let name = (!name.is_empty()).then_some(name);
+        if *self.custom_name.borrow() == name {
+            return;
         }
+        match &name {
+            Some(n) => self.log_event(format!("Tab renamed to {n}")),
+            None => self.log_event("Tab named after its program again"),
+        }
+        *self.custom_name.borrow_mut() = name;
+        self.update_title();
+    }
+
+    /// The Rename Tab box: an entry under the tab, filled with its name.
+    /// Enter renames the tab, Escape or a click elsewhere leaves it as it
+    /// is. It belongs to the tab's page, not to its header: the header's
+    /// clicks select, drag and close the tab, and would act on clicks in the
+    /// box too.
+    fn show_rename(self: &Rc<Self>) {
+        if self.closed.get() {
+            return;
+        }
+        self.close_rename();
+        let entry = gtk::Entry::new();
+        entry.set_text(self.custom_name.borrow().as_deref().unwrap_or(""));
+        entry.set_placeholder_text(Some(&self.automatic_name()));
+        entry.set_max_length(MAX_TAB_NAME as i32);
+        entry.set_width_chars(28);
+        let hint = gtk::Label::new(Some(
+            "Enter renames the tab. Leave it empty to name it after its program again.",
+        ));
+        hint.add_css_class("dim-label");
+        hint.set_wrap(true);
+        hint.set_max_width_chars(34);
+        hint.set_xalign(0.0);
+        let vbox = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        vbox.append(&entry);
+        vbox.append(&hint);
+
+        let pop = gtk::Popover::new();
+        pop.set_child(Some(&vbox));
+        pop.set_parent(&self.page);
+        pop.set_position(gtk::PositionType::Bottom);
+        // Point up at the tab, from the top of the terminal.
+        if let Some(b) = self.header.compute_bounds(&self.page) {
+            let x = b.x().max(0.0) as i32;
+            let w = (b.width() as i32).max(1);
+            pop.set_pointing_to(Some(&gdk::Rectangle::new(x, 0, w, 1)));
+        }
+
+        let (w, p) = (Rc::downgrade(self), pop.downgrade());
+        entry.connect_activate(move |e| {
+            if let Some(tab) = w.upgrade() {
+                tab.set_custom_name(&e.text());
+            }
+            if let Some(p) = p.upgrade() {
+                p.popdown();
+            }
+        });
+        let (w, me) = (Rc::downgrade(self), pop.downgrade());
+        pop.connect_closed(move |_| {
+            let (w, me) = (w.clone(), me.clone());
+            // Not while the popover is still emitting "closed".
+            glib::idle_add_local_once(move || {
+                let Some(me) = me.upgrade() else { return };
+                if let Some(tab) = w.upgrade() {
+                    let mine = tab.rename_pop.borrow().as_ref() == Some(&me);
+                    if mine {
+                        tab.rename_pop.borrow_mut().take();
+                        if tab.win().is_some_and(|win| win.is_current(&tab)) {
+                            tab.term.grab_focus();
+                        }
+                    }
+                }
+                me.unparent();
+            });
+        });
+        *self.rename_pop.borrow_mut() = Some(pop.clone());
+        pop.popup();
+        entry.grab_focus();
+    }
+
+    /// Close the Rename Tab box, if it is open.
+    fn close_rename(&self) {
+        let pop = self.rename_pop.borrow_mut().take();
+        if let Some(pop) = pop {
+            pop.popdown();
+            pop.unparent();
+        }
+    }
+
+    /// Before the tab's widgets go: popovers must leave their parents first.
+    fn drop_popovers(&self) {
+        self.close_rename();
+        self.popover.unparent();
     }
 
     /// Header text; bold while a bell is waiting to be seen.

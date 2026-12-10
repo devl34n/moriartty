@@ -1,6 +1,7 @@
 # Dolphin (KDE) service menu: "Open in moriartty" on a folder, and on the
 # empty space in one. The folder is passed as one argument to -dir, which
-# refuses anything that isn't a directory; no shell is involved.
+# refuses anything that isn't a directory; no shell is involved. -tab opens
+# it in a new tab instead, if that is turned on (Settings, Behaviour).
 [Desktop Entry]
 Type=Service
 MimeType=inode/directory;
@@ -12,4 +13,4 @@ Actions=openInMoriartty;
 [Desktop Action openInMoriartty]
 Name=Open in moriartty
 Icon=io.github.moriartty.Moriartty
-Exec=moriartty -dir %f
+Exec=moriartty -tab -dir %f

@@ -1,5 +1,5 @@
-//! moriartty — a fast, private-by-default terminal emulator for Linux,
-//! inspired by PuTTY's pterm.
+//! moriartty — a private-by-default terminal emulator for Linux, inspired by
+//! PuTTY.
 //!
 //! All `unsafe` code is confined to `sys.rs`; everything else is safe Rust.
 #![deny(unsafe_code)]
@@ -12,8 +12,12 @@ mod marks;
 mod matching;
 mod paste;
 mod pty;
+mod putty;
+mod shellsetup;
+mod sshconfig;
 mod storage;
 mod sys;
+mod tabsock;
 mod ui;
 mod validate;
 
@@ -57,6 +61,25 @@ fn main() -> glib::ExitCode {
             println!("moriartty {}", env!("CARGO_PKG_VERSION"));
             return glib::ExitCode::SUCCESS;
         }
+        cli::Launch::ImportPutty(ref path) => {
+            return match putty::import(path.as_deref()) {
+                Ok(report) => {
+                    print!("{}", report.text());
+                    glib::ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("moriartty: {e}");
+                    glib::ExitCode::FAILURE
+                }
+            };
+        }
+        // A folder from the file manager: a running moriartty opens it in a
+        // new tab. If none takes it, a window opens here as usual.
+        cli::Launch::Tab(_, ref dir) => {
+            if tabsock::send(dir) {
+                return glib::ExitCode::SUCCESS;
+            }
+        }
         _ => {}
     }
 
@@ -99,11 +122,13 @@ fn main() -> glib::ExitCode {
             cli::Launch::Open(s, cmd, dir) => {
                 ui::terminal::open(app, s.clone(), cmd.clone(), dir.clone())
             }
-            cli::Launch::Help | cli::Launch::Version => {}
+            cli::Launch::Tab(s, dir) => ui::terminal::open(app, s.clone(), None, Some(dir.clone())),
+            cli::Launch::Help | cli::Launch::Version | cli::Launch::ImportPutty(_) => {}
         }
     });
 
     let status = app.run_with_args(&["moriartty"]);
+    tabsock::stop();
     pty::wait_for_reapers();
     status
 }

@@ -32,7 +32,7 @@ _moriartty() {
             COMPREPLY=( $(compgen -d -- "$cur") )
             return
             ;;
-        -log)
+        -log|-import-putty)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return
             ;;
@@ -41,6 +41,6 @@ _moriartty() {
             ;;
     esac
 
-    COMPREPLY=( $(compgen -W "-load -config -title -T -geometry -dir --working-directory -hold -ls -log -e -help -version" -- "$cur") )
+    COMPREPLY=( $(compgen -W "-load -config -title -T -geometry -dir --working-directory -hold -ls -log -e -tab -import-putty -help -version" -- "$cur") )
 }
 complete -F _moriartty moriartty

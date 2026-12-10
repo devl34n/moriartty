@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/devl34n/moriartty/security/advisories/new
+    about: Paste, escape-sequence, file or process handling bugs. Please don't open a public issue for these.

@@ -290,6 +290,147 @@ pub const SCHEMES: &[(&str, Colours)] = &[
             ],
         },
     ),
+    // The palettes as their authors publish them for terminals.
+    (
+        "Catppuccin Mocha",
+        Colours {
+            foreground: [205, 214, 244],
+            bold_foreground: [205, 214, 244],
+            background: [30, 30, 46],
+            cursor_text: [17, 17, 27],
+            cursor: [245, 224, 220],
+            ansi: [
+                [69, 71, 90],
+                [243, 139, 168],
+                [166, 227, 161],
+                [249, 226, 175],
+                [137, 180, 250],
+                [245, 194, 231],
+                [148, 226, 213],
+                [186, 194, 222],
+                [88, 91, 112],
+                [243, 139, 168],
+                [166, 227, 161],
+                [249, 226, 175],
+                [137, 180, 250],
+                [245, 194, 231],
+                [148, 226, 213],
+                [166, 173, 200],
+            ],
+        },
+    ),
+    (
+        "Catppuccin Latte",
+        Colours {
+            foreground: [76, 79, 105],
+            bold_foreground: [76, 79, 105],
+            background: [239, 241, 245],
+            cursor_text: [239, 241, 245],
+            cursor: [220, 138, 120],
+            ansi: [
+                [92, 95, 119],
+                [210, 15, 57],
+                [64, 160, 43],
+                [223, 142, 29],
+                [30, 102, 245],
+                [234, 118, 203],
+                [23, 146, 153],
+                [172, 176, 190],
+                [108, 111, 133],
+                [210, 15, 57],
+                [64, 160, 43],
+                [223, 142, 29],
+                [30, 102, 245],
+                [234, 118, 203],
+                [23, 146, 153],
+                [188, 192, 204],
+            ],
+        },
+    ),
+    (
+        "Gruvbox Dark",
+        Colours {
+            foreground: [235, 219, 178],
+            bold_foreground: [251, 241, 199],
+            background: [40, 40, 40],
+            cursor_text: [40, 40, 40],
+            cursor: [235, 219, 178],
+            ansi: [
+                [40, 40, 40],
+                [204, 36, 29],
+                [152, 151, 26],
+                [215, 153, 33],
+                [69, 133, 136],
+                [177, 98, 134],
+                [104, 157, 106],
+                [168, 153, 132],
+                [146, 131, 116],
+                [251, 73, 52],
+                [184, 187, 38],
+                [250, 189, 47],
+                [131, 165, 152],
+                [211, 134, 155],
+                [142, 192, 124],
+                [235, 219, 178],
+            ],
+        },
+    ),
+    (
+        "Nord",
+        Colours {
+            foreground: [216, 222, 233],
+            bold_foreground: [236, 239, 244],
+            background: [46, 52, 64],
+            cursor_text: [46, 52, 64],
+            cursor: [216, 222, 233],
+            ansi: [
+                [59, 66, 82],
+                [191, 97, 106],
+                [163, 190, 140],
+                [235, 203, 139],
+                [129, 161, 193],
+                [180, 142, 173],
+                [136, 192, 208],
+                [229, 233, 240],
+                [76, 86, 106],
+                [191, 97, 106],
+                [163, 190, 140],
+                [235, 203, 139],
+                [129, 161, 193],
+                [180, 142, 173],
+                [143, 188, 187],
+                [236, 239, 244],
+            ],
+        },
+    ),
+    (
+        "Tokyo Night",
+        Colours {
+            foreground: [192, 202, 245],
+            bold_foreground: [192, 202, 245],
+            background: [26, 27, 38],
+            cursor_text: [26, 27, 38],
+            cursor: [192, 202, 245],
+            ansi: [
+                [21, 22, 30],
+                [247, 118, 142],
+                [158, 206, 106],
+                [224, 175, 104],
+                [122, 162, 247],
+                [187, 154, 247],
+                [125, 207, 255],
+                [169, 177, 214],
+                [65, 72, 104],
+                [247, 118, 142],
+                [158, 206, 106],
+                [224, 175, 104],
+                [122, 162, 247],
+                [187, 154, 247],
+                [125, 207, 255],
+                [192, 202, 245],
+            ],
+        },
+    ),
 ];
 
 pub const ANSI_NAMES: [&str; 16] = [
@@ -393,6 +534,10 @@ pub struct Settings {
     pub fullscreen_on_alt_enter: bool,
     /// Settings (gear) and menu buttons in the title bar.
     pub title_buttons: bool,
+    /// "Open in moriartty" from the file manager opens a new tab in a
+    /// running moriartty instead of a new window (see `tabsock`). Only the
+    /// value saved in Default Settings counts.
+    pub open_folders_in_tab: bool,
 
     // Window > Selection
     pub mouse_action: MouseAction,
@@ -482,6 +627,7 @@ impl Default for Settings {
             warn_on_close: true,
             fullscreen_on_alt_enter: false,
             title_buttons: true,
+            open_folders_in_tab: false,
 
             mouse_action: MouseAction::Compromise,
             copy_to_clipboard: false,
@@ -575,9 +721,12 @@ impl Settings {
         self.shell = self.shell.trim().to_string();
     }
 
-    /// Whether a tab can move between windows with these settings. Everything
-    /// counts except what only says how a window happens to be sized or where
-    /// it came from: its zoom, the size it started at, and its session's name.
+    /// Whether tabs with these settings can share them, so that the settings
+    /// window changes them together (the tabs of one session in a window).
+    /// Everything counts except what only says how a window happens to be
+    /// sized or where it came from (its zoom, the size it started at, its
+    /// session's name), and what isn't about a tab at all (where folders from
+    /// the file manager open).
     pub fn shares_tabs_with(&self, other: &Settings) -> bool {
         *self
             == Settings {
@@ -586,6 +735,7 @@ impl Settings {
                 rows: self.rows,
                 session: self.session.clone(),
                 cli_options: self.cli_options,
+                open_folders_in_tab: self.open_folders_in_tab,
                 ..other.clone()
             }
     }
@@ -707,6 +857,7 @@ mod tests {
             rows: 40,
             session: Some("big".into()),
             cli_options: true,
+            open_folders_in_tab: true,
             ..Settings::default()
         };
         assert!(plain.shares_tabs_with(&resized));

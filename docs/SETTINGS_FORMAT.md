@@ -69,6 +69,7 @@ The format is frozen at **`config_version = 2`**:
 | `warn_on_close` | bool | true | Ask before closing with a running program |
 | `fullscreen_on_alt_enter` | bool | false | Alt+Enter toggles full screen |
 | `title_buttons` | bool | true | Settings and menu buttons in the title bar |
+| `open_folders_in_tab` | bool | false | "Open in moriartty" from the file manager opens a new tab in a running moriartty; only the value in Default Settings counts (1.1) |
 | `mouse_action` | `"compromise"`, `"windows"`, `"xterm"` | `"compromise"` | Mouse button model |
 | `copy_to_clipboard` | bool | false | Also copy selections to the clipboard |
 | `word_chars` | string | `"-,./?%&#:_=+@~"` | Extra characters that are part of a word |
@@ -97,7 +98,8 @@ copy = []
 Actions: `copy`, `paste`, `find`, `settings`, `zoom-in`, `zoom-out`,
 `zoom-reset`, `fullscreen`, `previous-prompt`, `next-prompt`, `new-tab`,
 `close-tab`, `new-window`, `sessions`, `previous-tab`, `next-tab`,
-`move-tab-left`, `move-tab-right`, `detach-tab` (0.9.8), `tab-1` … `tab-9`.
+`move-tab-left`, `move-tab-right`, `detach-tab` (0.9.8), `rename-tab` (1.1),
+`tab-1` … `tab-9`.
 Keys are modifiers
 (`Ctrl`, `Shift`, `Alt`, `Super`) and one key: a character or a GDK key
 name (`Page_Up` or `PageUp`, `Return`, `F11`, `plus`, `comma`, ...).

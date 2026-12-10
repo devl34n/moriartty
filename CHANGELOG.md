@@ -1,7 +1,61 @@
 # Changelog
 
 All notable changes to moriartty. The packages carry the same notes
-(`packaging/moriartty.spec`, AppStream metadata).
+(`packaging/moriartty.spec`, AppStream metadata). A release's GitHub page
+shows its section from this file, so every release needs one.
+
+## 1.1.0 — 2026-12-10
+
+Sessions
+- Saved sessions open in a new tab of the window, not a new window. Each
+  tab now has its own settings: a session's tab keeps its colours, font and
+  command next to ordinary tabs, and the title bar takes the colours of the
+  tab in front. The settings window changes the tab it was opened from and
+  the other tabs of its session. Tabs of any session can be dragged between
+  windows and keep their settings there. `-load` still opens a window.
+- The ▾ menu next to the tabs also lists the hosts in `~/.ssh/config` (and
+  the files it includes). Each opens a new tab running `ssh HOST`, named
+  after the host, with Default Settings. Only plain host names are listed,
+  so no entry can become an option for ssh.
+- `moriartty -import-putty [PATH]` turns PuTTY's saved SSH sessions into
+  moriartty sessions: from `~/.putty/sessions`, or from a `.reg` file
+  exported on Windows. Colours, window size, scrollback, cursor, title and
+  terminal type come along. Existing sessions are never replaced; other
+  protocols are skipped; forwarding, proxy, key file and logging settings
+  are listed rather than carried over.
+
+Tabs
+- Tabs can be renamed: double-click one, press Ctrl+Shift+R (changeable as
+  `rename-tab`), or use Rename Tab in the menu. An empty name goes back to
+  naming the tab after its program.
+- "Open in moriartty" from Dolphin or GNOME Files can open a new tab instead
+  of a new window: turn on Open folders from the file manager in a new tab
+  (Behaviour page) in Default Settings. The folder opens in the window used
+  last, as a tab with Default Settings, handed over through a socket in your
+  private runtime directory; with no moriartty running, a window opens as
+  before. Off by default. The file manager entries now run `moriartty -tab`.
+
+Shell integration
+- Settings → Features → Set Up Shell Integration… adds the line that loads
+  it to your bash, zsh or fish startup file, after showing you the file and
+  the line.
+
+Look
+- New colour schemes: Catppuccin Mocha and Latte, Gruvbox Dark, Nord and
+  Tokyo Night.
+
+Packages and releases
+- The `.deb` can be built for Ubuntu 24.04 and the distributions based on it
+  (`./build-deb.sh docker.io/library/ubuntu:24.04`), and CI builds and tests
+  on Ubuntu 24.04.
+- A signed APT repository for Debian and Ubuntu (`./publish-apt-repo.sh`),
+  so updates come with `apt upgrade`.
+- A release stays a draft until `./sign-release.sh` has signed it, and its
+  notes are its section of this file.
+- `./update-aur.sh` builds and tests the package from the published archive,
+  as AUR users will.
+- The packages link to the project's page; `docs/try-it.sh` shows what a
+  terminal lets programs and pastes do.
 
 ## 1.0.1 — 2026-11-21
 

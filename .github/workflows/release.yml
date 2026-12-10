@@ -65,11 +65,40 @@ jobs:
           done
           cd out && sha256sum -- * > SHA256SUMS
 
-      # Create the release, or — if it was already created (e.g. by hand) —
-      # add the packages to it. Files already published are never replaced
-      # (no --clobber): users may have verified them, so a rebuild that
-      # differs must become a new release, not a silent swap.
-      - name: Publish release
+      # The release's text is the version's section of CHANGELOG.md (a
+      # heading like "## 1.1.0 — 2026-12-10"); an -rc tag may use the
+      # section of the version it leads to. No section, no release.
+      - name: Release notes from CHANGELOG.md
+        run: |
+          VERSION="${TAG#v}"
+          for v in "$VERSION" "${VERSION%%-rc*}"; do
+            awk -v v="$v" '
+              /^## / { if (found) exit; if ($2 "" == v "") { found = 1; next } }
+              found
+            ' CHANGELOG.md > notes.md
+            grep -q '[^[:space:]]' notes.md && break
+          done
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no section for $VERSION (a heading like \"## $VERSION — date\")." >&2
+            exit 1
+          fi
+          cat >> notes.md <<'EOF'
+
+          ---
+
+          **Install:** Fedora `sudo dnf copr enable devl34n/Moriartty && sudo dnf install moriartty` · Arch `yay -S moriartty` · Debian and Ubuntu: [APT repository](https://github.com/devl34n/moriartty#install), or the `.deb` below.
+
+          **Check the files:** `gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c SHA256SUMS --ignore-missing`. The signing key's fingerprint is in the [README](https://github.com/devl34n/moriartty#check-a-download).
+          EOF
+          cat notes.md
+
+      # Create the release as a draft, or, if it was already created (e.g.
+      # by hand), add the packages to it. A draft is not public: it is
+      # published by ./sign-release.sh once SHA256SUMS is signed, so the
+      # latest release is always a signed one. Files already published are
+      # never replaced (no --clobber): users may have verified them, so a
+      # rebuild that differs must become a new release, not a silent swap.
+      - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -78,12 +107,14 @@ jobs:
             gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY"
           else
             # Only -rc tags are pre-releases; from 0.9.5 on, every other tag
-            # is a regular release and becomes "latest".
+            # is a regular release and becomes "latest" once published.
             PRE=()
             case "$TAG" in *-rc*) PRE=(--prerelease) ;; esac
             gh release create "$TAG" out/* "${PRE[@]}" \
               --repo "$GITHUB_REPOSITORY" \
+              --draft \
               --verify-tag \
               --title "moriartty $TAG" \
-              --generate-notes
+              --notes-file notes.md
+            echo "Draft release $TAG created. Publish it with: ./sign-release.sh KEY $TAG"
           fi

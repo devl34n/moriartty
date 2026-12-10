@@ -30,6 +30,7 @@ pub enum Action {
     MoveTabLeft,
     MoveTabRight,
     DetachTab,
+    RenameTab,
     /// Tab 1-9, counted from 0.
     GoToTab(usize),
 }
@@ -158,6 +159,12 @@ pub const ACTIONS: &[Def] = &[
         name: "detach-tab",
         label: "Detach tab into a new window",
         keys: &["Ctrl+Shift+D"],
+    },
+    Def {
+        action: Action::RenameTab,
+        name: "rename-tab",
+        label: "Rename tab",
+        keys: &["Ctrl+Shift+R"],
     },
     Def {
         action: Action::GoToTab(0),
@@ -517,6 +524,10 @@ mod tests {
         assert_eq!(
             map.lookup(gdk::Key::D, CTRL | SHIFT),
             Some(Action::DetachTab)
+        );
+        assert_eq!(
+            map.lookup(gdk::Key::R, CTRL | SHIFT),
+            Some(Action::RenameTab)
         );
         // Caps Lock doesn't matter; an extra modifier does.
         assert_eq!(

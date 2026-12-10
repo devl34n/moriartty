@@ -9,11 +9,18 @@ use crate::{storage, validate};
 pub enum Launch {
     Help,
     Version,
+    /// Turn PuTTY's saved sessions into moriartty sessions, from this file
+    /// or folder or else PuTTY's own, and exit (see `putty`).
+    ImportPutty(Option<PathBuf>),
     /// Open the settings window first, then a terminal as for `Open`.
     Configure(Settings, Option<Vec<String>>, Option<PathBuf>),
     /// Open a terminal; `Some(argv)` runs that instead of the shell, and
     /// `Some(dir)` starts it in that directory.
     Open(Settings, Option<Vec<String>>, Option<PathBuf>),
+    /// `-tab` with "open folders from the file manager in a new tab" on:
+    /// hand this directory to a running moriartty (see `tabsock`), or else
+    /// open a terminal in it as for `Open`.
+    Tab(Settings, PathBuf),
 }
 
 /// What the command line asks for. Settings are only loaded once all of it
@@ -30,6 +37,7 @@ struct Options {
     login_shell: bool,
     log_file: Option<String>,
     command: Option<Vec<String>>,
+    tab: bool,
 }
 
 pub const USAGE: &str = "\
@@ -47,6 +55,14 @@ Opens a terminal running your shell. Ctrl+Right-click inside it for the menu
   -ls               run the shell as a login shell
   -log FILE         log all session output to FILE
   -e CMD [ARGS...]  run CMD instead of the shell (must be last)
+  -tab              open in a new tab of the moriartty already running, if
+                    folder tabs are turned on (Settings, Behaviour); the file
+                    manager entries use it
+  -import-putty [PATH]
+                    copy PuTTY's saved SSH sessions into moriartty and exit:
+                    from ~/.putty/sessions, or from PATH (a sessions folder,
+                    or a .reg file made on Windows with
+                    reg export HKCU\\Software\\SimonTatham\\PuTTY\\Sessions f.reg)
   -help, -version
 ";
 
@@ -88,7 +104,7 @@ fn parse_dir(d: &str) -> Result<PathBuf, String> {
 
 pub fn parse(args: &[String]) -> Result<Launch, String> {
     let mut o = Options::default();
-    let mut it = args.iter();
+    let mut it = args.iter().peekable();
 
     while let Some(a) = it.next() {
         let mut val = |name: &str| -> Result<String, String> {
@@ -99,6 +115,11 @@ pub fn parse(args: &[String]) -> Result<Launch, String> {
         match a.as_str() {
             "-h" | "-help" | "--help" => return Ok(Launch::Help),
             "-V" | "-version" | "--version" => return Ok(Launch::Version),
+            // The path is optional: the next word, unless it is an option.
+            "-import-putty" => {
+                let path = it.next_if(|p| !p.starts_with('-')).map(PathBuf::from);
+                return Ok(Launch::ImportPutty(path));
+            }
             "-load" => o.load = Some(val("-load")?),
             "-config" => o.configure = true,
             "-title" | "-T" => o.title = Some(val("-title")?),
@@ -109,6 +130,7 @@ pub fn parse(args: &[String]) -> Result<Launch, String> {
             }
             "-hold" => o.hold = true,
             "-ls" => o.login_shell = true,
+            "-tab" => o.tab = true,
             "-log" => o.log_file = Some(absolute_log_file(&val("-log")?)?),
             "-e" => {
                 let rest: Vec<String> = it.by_ref().cloned().collect();
@@ -155,6 +177,21 @@ pub fn parse(args: &[String]) -> Result<Launch, String> {
     s.sanitize();
     if o.configure {
         return Ok(Launch::Configure(s, o.command, o.dir));
+    }
+    // -tab only hands over a plain terminal in Default Settings: a folder,
+    // nothing else. With anything more on the command line it opens a window.
+    let plain = o.load.is_none() && o.command.is_none() && !s.cli_options;
+    if o.tab && plain && s.open_folders_in_tab {
+        let cwd = std::env::current_dir().ok();
+        let dir = match o.dir {
+            Some(d) if d.is_absolute() => Some(d),
+            Some(d) => cwd.map(|c| c.join(d)),
+            None => cwd,
+        };
+        if let Some(dir) = dir {
+            return Ok(Launch::Tab(s, dir));
+        }
+        return Ok(Launch::Open(s, None, None));
     }
     Ok(Launch::Open(s, o.command, o.dir))
 }
@@ -251,6 +288,34 @@ mod tests {
                 assert_eq!(dir, PathBuf::from("/tmp"));
             }
             _ => panic!("expected the settings window, with command and directory"),
+        }
+    }
+
+    #[test]
+    fn tab_without_the_setting_opens_a_window() {
+        // The tests' Default Settings have "open folders in a new tab" off.
+        match parse(&args(&["-tab", "-dir", "/tmp"])).unwrap() {
+            Launch::Open(s, None, Some(dir)) => {
+                assert_eq!(dir, PathBuf::from("/tmp"));
+                assert!(!s.open_folders_in_tab);
+            }
+            _ => panic!("expected a window in /tmp"),
+        }
+    }
+
+    #[test]
+    fn import_putty_takes_an_optional_path() {
+        assert!(matches!(
+            parse(&args(&["-import-putty"])).unwrap(),
+            Launch::ImportPutty(None)
+        ));
+        assert!(matches!(
+            parse(&args(&["-import-putty", "-help"])).unwrap(),
+            Launch::ImportPutty(None)
+        ));
+        match parse(&args(&["-import-putty", "/tmp/putty.reg"])).unwrap() {
+            Launch::ImportPutty(Some(p)) => assert_eq!(p, PathBuf::from("/tmp/putty.reg")),
+            _ => panic!("expected an import from the file"),
         }
     }
 

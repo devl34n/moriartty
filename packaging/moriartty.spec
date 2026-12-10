@@ -1,8 +1,9 @@
 Name:           moriartty
-Version:        1.0.1
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Private-by-default terminal for Linux, inspired by PuTTY
 License:        GPL-3.0-only
+URL:            https://github.com/devl34n/moriartty
 Source0:        %{name}-%{version}.tar.gz
 # Vendored crates, produced by build-rpm.sh (`cargo vendor`), so the build
 # needs no network access.
@@ -26,10 +27,14 @@ Suggests:       nautilus-python
 %endif
 
 %description
-moriartty is a fast, private-by-default terminal emulator inspired by
-PuTTY's pterm. It keeps pterm's configuration tree (Session, Logging, Terminal, Keyboard, Bell, Features,
-Window, Appearance, Behaviour, Selection, Colours), saved setting profiles,
-copy-on-select and right-click paste, with safe paste filtering.
+moriartty is a terminal for people who live in SSH sessions and paste
+commands from the web. Saved sessions work like PuTTY's: each can run a
+command such as ssh, with its own colours (red for production). Hosts in
+~/.ssh/config are listed too, and PuTTY's sessions can be imported.
+
+Pastes are filtered, and pastes that could run something hidden are shown
+first. Programs can't write to the clipboard or type into the shell, links
+never open by themselves, and nothing goes over the network.
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -107,6 +112,22 @@ cargo test --release --frozen --offline
 %{_datadir}/nautilus-python/extensions/moriartty-nautilus.py
 
 %changelog
+* Thu Dec 10 2026 moriartty Developers - 1.1.0-1
+- Saved sessions open in a new tab; each tab keeps its own colours and
+  command, and the title bar takes the colours of the tab in front
+- The saved sessions menu also lists the hosts in ~/.ssh/config, each
+  opening as ssh HOST
+- moriartty -import-putty turns PuTTY's saved SSH sessions into moriartty
+  sessions, from ~/.putty/sessions or a .reg file exported on Windows
+- Tabs can be renamed: double-click, Ctrl+Shift+R or Rename Tab in the menu
+- Optionally, Open in moriartty from the file manager opens a new tab of a
+  running moriartty instead of a new window (off by default)
+- Set Up Shell Integration on the Features page adds the line that loads it
+  to the shell's startup file, after showing it
+- New colour schemes: Catppuccin Mocha and Latte, Gruvbox Dark, Nord and
+  Tokyo Night
+- The package links to the project's page
+
 * Sat Nov 21 2026 moriartty Developers - 1.0.1-1
 - -e commands start by their full path too, so a relative or empty $PATH
   entry can't make the directory a terminal opens in decide what runs

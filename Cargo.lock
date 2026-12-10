@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "moriartty"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "gtk4",
  "libc",

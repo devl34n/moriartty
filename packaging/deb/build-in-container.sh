@@ -11,8 +11,9 @@ export DEBIAN_FRONTEND=noninteractive
 # Debian 13's own Rust (1.85) is too old for gtk-rs 0.22 (needs 1.92), so
 # on trixie the compiler comes from trixie-backports. Only the build tools
 # do: the package is still built against Debian 13's GTK and VTE, so it
-# installs on Debian 13 and newer. Other images (e.g. Ubuntu 26.04) use
-# their own Rust.
+# installs on Debian 13 and newer. Other images use their own Rust if it is
+# new enough (Ubuntu 26.04), and otherwise the minimum version from rustup
+# (Ubuntu 24.04), again for building only.
 # Read in a subshell: /etc/os-release also sets NAME, which would replace
 # this script's NAME=moriartty.
 CODENAME=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
@@ -29,9 +30,27 @@ apt-get install -y -qq --no-install-recommends \
     libgtk-4-dev libvte-2.91-gtk4-dev imagemagick >/dev/null
 apt-get install -y -qq --no-install-recommends "${RUST_FROM[@]}" cargo rustc >/dev/null
 
+cd /build
+
+# The distribution's Rust may be older than rust-version in Cargo.toml (Ubuntu
+# 24.04 has 1.75): then rustup installs that version, checked against the
+# checksum rustup publishes next to it. Only the compiler comes from there.
+MSRV=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+have=$(rustc --version 2>/dev/null | awk '{print $2}' || true)
+if [[ -z "$have" || "$(printf '%s\n%s\n' "$have" "$MSRV" | sort -V | head -n1)" != "$MSRV" ]]; then
+    echo "rustc ${have:-(none)} is older than $MSRV; installing Rust $MSRV with rustup for the build"
+    apt-get install -y -qq --no-install-recommends curl >/dev/null
+    url="https://static.rust-lang.org/rustup/dist/$(uname -m)-unknown-linux-gnu/rustup-init"
+    curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/rustup-init "$url"
+    curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/rustup-init.sha256 "$url.sha256"
+    echo "$(cut -d' ' -f1 /tmp/rustup-init.sha256)  /tmp/rustup-init" | sha256sum -c -
+    chmod +x /tmp/rustup-init
+    /tmp/rustup-init -y -q --profile minimal --default-toolchain "$MSRV" --no-modify-path
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
 echo "rustc: $(rustc --version)"
 echo "cargo: $(cargo --version)"
-cd /build
 
 # Pin dependency versions; hand the lock file back to the host.
 [[ -f Cargo.lock ]] || cargo generate-lockfile
@@ -120,11 +139,16 @@ Suggests: python3-nautilus
 Provides: x-terminal-emulator
 Section: x11
 Priority: optional
+Homepage: https://github.com/devl34n/moriartty
 Description: private-by-default terminal inspired by PuTTY
- moriartty is a fast, private-by-default terminal emulator inspired by
- PuTTY's pterm. It keeps pterm's configuration tree (Session, Logging, Terminal, Keyboard, Bell, Features,
- Window, Appearance, Behaviour, Selection, Colours), saved setting profiles,
- copy-on-select and right-click paste, with safe paste filtering.
+ moriartty is a terminal for people who live in SSH sessions and paste
+ commands from the web. Saved sessions work like PuTTY's: each can run a
+ command such as ssh, with its own colours (red for production). Hosts in
+ ~/.ssh/config are listed too, and PuTTY's sessions can be imported.
+ .
+ Pastes are filtered, and pastes that could run something hidden are shown
+ first. Programs can't write to the clipboard or type into the shell, links
+ never open by themselves, and nothing goes over the network.
 EOF
 
 # Register as an x-terminal-emulator alternative (Debian's default-terminal

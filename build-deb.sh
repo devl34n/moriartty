@@ -4,12 +4,14 @@
 #
 # Usage:
 #   ./build-deb.sh                                   # Debian 13 (trixie)
+#   ./build-deb.sh docker.io/library/ubuntu:24.04    # Ubuntu 24.04, Mint 22, ...
 #   ./build-deb.sh docker.io/library/ubuntu:26.04    # another target
 #
 # Requirements: GTK >= 4.12 and VTE (GTK 4) >= 0.76 on the target, Rust >= 1.92
 # to build. On Debian 13 the Rust compiler comes from trixie-backports (its own
-# 1.85 is too old); the package itself only needs Debian 13's libraries.
-# Ubuntu 26.04 has a new enough Rust of its own.
+# 1.85 is too old); on Ubuntu 24.04 it comes from rustup. Either way the package
+# only needs the target's own libraries. Ubuntu 26.04 has a new enough Rust.
+# A package built for the oldest target usually installs on newer ones too.
 #
 # The source is streamed into the container as a tar archive (nothing from
 # the project is mounted); only the output directory dist/deb is shared.

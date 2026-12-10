@@ -1,6 +1,6 @@
-.TH MORIARTTY 1 "2026-11-21" "moriartty 1.0.1" "User Commands"
+.TH MORIARTTY 1 "2026-12-10" "moriartty 1.1.0" "User Commands"
 .SH NAME
-moriartty \- private-by-default terminal emulator inspired by PuTTY's pterm
+moriartty \- private-by-default terminal emulator inspired by PuTTY
 .SH SYNOPSIS
 .B moriartty
 [\fIoptions\fR] [\fB\-e\fR \fIcommand\fR [\fIargs\fR...]]
@@ -16,16 +16,23 @@ New Tab, New Window, Saved Sessions, Settings, Event Log, ...).
 A saved session can run a command instead of the shell, for example
 .BR "ssh admin@prod.example.com" .
 The drop-down next to the + button, or Ctrl+Shift+S, opens a saved session
-in a new window.
+in a new tab, with its own colours and command; while that tab is in front,
+the title bar takes its colours. It also lists the hosts in
+.IR ~/.ssh/config ,
+each opening as
+.BR "ssh " \fIhost\fR.
+.PP
+Double-click a tab, or press Ctrl+Shift+R, to rename it; an empty name
+goes back to naming it after its program.
 .PP
 Drag a tab along the title bar to reorder it, out of the title bar to detach
 it into a new window, and onto another window to attach it there. Its program
-and scrollback carry on. A tab only joins a window of the same process with
-the same settings; dropped anywhere else, it gets a new window.
+and scrollback carry on, and so do its settings. A tab only joins a window
+of the same process; dropped anywhere else, it gets a new window.
 .SH OPTIONS
 .TP
 .BI \-load " name"
-Use the saved session
+Open a window with the saved session
 .I name
 instead of Default Settings, and run its command if it has one.
 .TP
@@ -57,6 +64,31 @@ Run
 .I command
 instead of the shell (or the saved session's command). It is started
 directly, not through a shell, and must be the last option.
+.TP
+.B \-tab
+With "Open folders from the file manager in a new tab" turned on in Default
+Settings (Window, Behaviour), open in a new tab, with Default Settings, of
+the window used last in a running moriartty; with none running, open a
+window as usual. Only a plain terminal is handed over: with
+.BR \-e ,
+.B \-load
+or the per-window options it opens a window. The file manager entries use it.
+.TP
+.BR \-import\-putty " [\fIpath\fR]"
+Copy PuTTY's saved SSH sessions into moriartty, then exit. Without
+.IR path ,
+they are read from
+.I ~/.putty/sessions
+or
+.IR ~/.config/putty/sessions ;
+.I path
+can be such a folder, or a file exported on Windows with
+.BR "reg export HKCU\eSoftware\eSimonTatham\ePuTTY\eSessions putty.reg" .
+Each becomes a session running
+.BR ssh ,
+with PuTTY's colours, size, scrollback and cursor. Existing sessions are
+never replaced, and forwarding, proxy, key file and logging settings are
+listed rather than carried over.
 .TP
 .BR \-help ", " \-version
 Show usage or the version, and exit.
@@ -93,6 +125,9 @@ Move the tab left or right (with two or more tabs).
 .B Ctrl+Shift+D
 Detach the tab into a new window (with two or more tabs).
 .TP
+.B Ctrl+Shift+R
+Rename the tab.
+.TP
 .B Ctrl+Shift+N
 New window.
 .TP
@@ -126,7 +161,8 @@ Sourcing
 .IR .zsh ,
 .IR .fish )
 from the shell's startup file marks prompts and commands with OSC 133
-sequences. moriartty then jumps between prompts, and when a command that ran
+sequences. Settings, Features, Set Up Shell Integration adds that line for
+you, after showing it. moriartty then jumps between prompts, and when a command that ran
 for a while ends in a background tab, its name turns bold and the desktop
 shows a notice with the tab's number and the exit status.
 .SH ENVIRONMENT
@@ -148,6 +184,10 @@ Where settings are kept (default
 Saved sessions, one TOML file each.
 .I Default Settings.toml
 applies to every new window.
+.TP
+.I $XDG_RUNTIME_DIR/moriartty/tabs.sock
+While folder tabs are turned on: where a running moriartty takes folders
+from the file manager. The directory is private (mode 0700).
 .TP
 .I /usr/share/moriartty/shell-integration/
 Shell integration scripts for bash, zsh and fish.

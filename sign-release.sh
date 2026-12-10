@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Sign a published GitHub Release. Pushing a tag (vX.Y.Z) makes CI build the
-# packages and publish them with an unsigned SHA256SUMS; this signs exactly
-# those files, so the signature matches what people download.
+# Sign a GitHub Release and publish it. Pushing a tag (vX.Y.Z) makes CI build
+# the packages and create a draft release with an unsigned SHA256SUMS; this
+# signs exactly those files, so the signature matches what people download,
+# and then publishes the draft. Nothing is public before it is signed.
 #
 # Usage:
 #   ./sign-release.sh KEY [TAG]    # KEY: your GPG key's e-mail or fingerprint
 #                                  # TAG: default v<version in Cargo.toml>
 #
 # Downloads the release's SHA256SUMS and packages into a temporary directory,
-# checks the packages against it, signs it, and uploads SHA256SUMS.asc and
-# signing-key.asc (your public key) to the same release. Files already on the
-# release are never replaced. Needs gpg and the GitHub CLI (gh, logged in).
+# checks the packages against it, signs it, uploads SHA256SUMS.asc and
+# signing-key.asc (your public key) to the same release, and publishes it if
+# it is a draft. Files already on the release are never replaced. Needs gpg
+# and the GitHub CLI (gh, logged in).
+#
+# Then, for Debian and Ubuntu users: ./publish-apt-repo.sh KEY [TAG]
 set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")"
@@ -37,8 +41,22 @@ if ! assets=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[
     echo "No GitHub release $TAG in $REPO (yet). Push the tag and wait for the Release workflow." >&2
     exit 1
 fi
+draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft)
+
+publish() {
+    if [[ "$draft" == true ]]; then
+        gh release edit "$TAG" --repo "$REPO" --draft=false >/dev/null
+        echo "Published $TAG: https://github.com/$REPO/releases/tag/$TAG"
+    fi
+}
+
 if grep -qx 'SHA256SUMS.asc' <<<"$assets"; then
-    echo "$TAG is already signed (SHA256SUMS.asc is on the release); nothing to do." >&2
+    if [[ "$draft" == true ]]; then
+        echo "$TAG is already signed; publishing it."
+        publish
+        exit 0
+    fi
+    echo "$TAG is already signed and published; nothing to do." >&2
     exit 1
 fi
 
@@ -58,9 +76,13 @@ gpg --armor --export "$KEY" > signing-key.asc
 
 # No --clobber: never replace what is already published.
 gh release upload "$TAG" --repo "$REPO" SHA256SUMS.asc signing-key.asc
+echo "Signed $TAG: uploaded SHA256SUMS.asc and signing-key.asc."
+publish
 
 echo
-echo "Signed and uploaded SHA256SUMS.asc and signing-key.asc to $TAG."
-echo "Key fingerprint (publish it somewhere other than this repository, e.g. your"
-echo "GitHub profile, so users can check signing-key.asc really is yours):"
+echo "Key fingerprint (it must match the one in the README and SECURITY.md, and"
+echo "be published somewhere other than this repository too, e.g. your GitHub"
+echo "profile or keys.openpgp.org):"
 gpg --fingerprint "$KEY" | sed -n '2p'
+echo
+echo "Next, for Debian and Ubuntu users: ./publish-apt-repo.sh $KEY $TAG"

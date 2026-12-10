@@ -29,6 +29,7 @@ Everything builds in containers, so you only need podman (or docker):
 ./build-deb.sh        # Debian 13 package, runs the tests
 ./build-arch.sh       # Arch Linux package, runs the tests
 ./update-aur.sh       # after a release: PKGBUILD + .SRCINFO for the AUR (dist/aur)
+./publish-apt-repo.sh KEY  # after signing: the APT repository (gh-pages branch)
 ./format.sh           # format the code as CI expects
 ./check.sh            # formatting, clippy and tests, as CI runs them
 ./update-deps.sh lock # refresh Cargo.lock within Cargo.toml's versions
@@ -38,6 +39,19 @@ With a local toolchain (Rust ≥ 1.92, GTK ≥ 4.12 and VTE ≥ 0.76 development
 files): `cargo run`, `cargo test`. `MORIARTTY_DEBUG=1 cargo run` prints
 diagnostics. The evil bytes test needs a display; under CI it runs with
 `xvfb-run`.
+
+## Making a release
+
+1. Give the version a section in [CHANGELOG.md](CHANGELOG.md) (`## 1.2.0 —
+   2026-12-24`), and bump it in `Cargo.toml`, `packaging/moriartty.spec`,
+   `packaging/arch/PKGBUILD`, the AppStream metadata and the man page.
+2. Push the tag (`v1.2.0`). CI checks it, builds the packages and creates a
+   **draft** release whose text is that CHANGELOG section. No section, no
+   release.
+3. `./sign-release.sh KEY` signs `SHA256SUMS` and publishes the draft.
+4. `./publish-apt-repo.sh KEY`, then `git push origin gh-pages`: the APT
+   repository.
+5. `./update-aur.sh`, then push `dist/aur` to the AUR.
 
 ## Rules for changes
 
@@ -62,4 +76,6 @@ diagnostics. The evil bytes test needs a display; under CI it runs with
   (`flatpak-spawn --host`), which makes the sandbox misleading.
 * aarch64 packages.
 * SSH or serial connections: moriartty stays a local terminal, like `pterm`.
-* Split panes, libadwaita, single-instance mode.
+* Split panes, libadwaita, single-instance mode. (The opt-in folder
+  hand-over from the file manager, `src/tabsock.rs`, carries a directory
+  and nothing else; it is not a way in for other requests.)
