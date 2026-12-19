@@ -4,27 +4,27 @@ Hash: SHA512
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Thu, 10 Dec 2026 23:42:40 +0000
+Date: Sat, 19 Dec 2026 21:18:28 +0000
 Description: moriartty releases
 Label: moriartty
 Origin: moriartty
 Suite: stable
 MD5Sum:
- dd578e91ac29ba12cc9eeeee489d275a             1376 main/binary-amd64/Packages
- 6f78c1c9e6515d4a1cc8ecb5c8a3bcb1              873 main/binary-amd64/Packages.gz
+ 17320ec27f3575b608e115124843fbf7             1376 main/binary-amd64/Packages
+ 47118d2e61f74087b81ed4327e84843b              870 main/binary-amd64/Packages.gz
 SHA1:
- 508369a00a7a93ae3484262f2b45a2b4108254b3             1376 main/binary-amd64/Packages
- cd628fe2aee6891d3d776bb39c6fb2e322da79a2              873 main/binary-amd64/Packages.gz
+ 508aecf93bf95d1eb56abeb0c0e4942e4222f50b             1376 main/binary-amd64/Packages
+ 362dc5fecabefe1de5bb398157ba164a94ae64b4              870 main/binary-amd64/Packages.gz
 SHA256:
- 4ca04b653bb33ac1582e43708631c04508484c71ce62aa31e7a2ab50fe9ef4a5             1376 main/binary-amd64/Packages
- c5c4a12357c0c50928ec49c5882b2388680bc37a0e76258e61e1b34d92e2810d              873 main/binary-amd64/Packages.gz
+ 73bf8ff5c04f9b2e71f36319f30cd0aa36413f0f8bde649ea1a202f63fc22462             1376 main/binary-amd64/Packages
+ 3dd8da22b6445461d020b2f757c3b8dcaf5da6d29dd3ded06f85ae3d4e1df38d              870 main/binary-amd64/Packages.gz
 SHA512:
- 6c84b1374a5779019d219888a6d59398fc67a20a167d3d3f943172157a23506e28beeeade74e62e594d15e900c409c50c1f4dfec2f1097f3dcffaeb959df0655             1376 main/binary-amd64/Packages
- fe07ad907a05621a884c71b229b1fc1008ba59551cf5f770d4667ed8b315aff1a4d9e1baf42223a5f11301a3ec29e5ba325953a3283e98d507d4a20ec7c0e4a6              873 main/binary-amd64/Packages.gz
+ 3de1e509b438c756a549951a99f93ecb4c7b61a6ae0a44c165c2e57c9aa741ad4ea56747c98a7ae7e35ccc69531c9e7c4e1846d70c4a4408e7e826c177d856ed             1376 main/binary-amd64/Packages
+ 44edb519e7a4b303a3eedaafeddaede4bfa33caba6e1ff6564f859c1679611f1a80be7105d8ec178dcf646bf36ca4e1df72d6372bdcfd0698b4a382c377669ec              870 main/binary-amd64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQTaitqp+MHuoTwxw9wC9QAJBWPneAUCaxs48AAKCRAC9QAJBWPn
-eGCQAQCndKydCCJTs/3T14OhvCT/PKp+VMy2HXjOdvmrWEVoMAEA651JY2ikZ4kB
-2BQQDJ4ctXrGaIqZgIQ+vXLoeKgqKgA=
-=7SD3
+iHUEARYKAB0WIQTaitqp+MHuoTwxw9wC9QAJBWPneAUCayb0pQAKCRAC9QAJBWPn
+ePxgAPwJJh/SobY5y/N3wCS7YufjH/tVn8m4qHY/M48WFtJzyQEA3SA1cqBdZv+t
+Al2HXsg6yRVI2Su+sKVGWiwTyLXl3gs=
+=1nCg
 -----END PGP SIGNATURE-----

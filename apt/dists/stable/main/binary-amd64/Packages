@@ -1,19 +1,19 @@
 Package: moriartty
 Architecture: amd64
-Version: 1.1.0-1
+Version: 1.2.0-1
 Priority: optional
 Section: x11
 Maintainer: devl34n <devlean@proton.me>
-Installed-Size: 1876
+Installed-Size: 1880
 Provides: x-terminal-emulator
 Depends: libc6 (>= 2.39), libgcc-s1 (>= 4.2), libglib2.0-0t64 (>= 2.54.0), libgraphene-1.0-0 (>= 1.5.4), libgtk-4-1 (>= 4.12.0), libpango-1.0-0 (>= 1.14.0), libvte-2.91-gtk4-0 (>= 0.69.90)
 Suggests: python3-nautilus
-Filename: pool/main/m/moriartty/moriartty_1.1.0-1_amd64.deb
-Size: 749412
-MD5sum: 1b7a15440b3f970967a021b26910ac17
-SHA1: b0b7ffac271f6db0f185799e6245ec7a0e7225b7
-SHA256: 3484a3f18a4daeff892e38d524cacc0d34dd419957313b44856fed8d7e0eccbf
-SHA512: 6414ee84ea6ebc09d14d2b0782d89aeb44d2879359000fd639341e99ad59524b72cde1742fcc3e78b27542d0a082b6a939540070444cba7a25712821943dfaf7
+Filename: pool/main/m/moriartty/moriartty_1.2.0-1_amd64.deb
+Size: 751296
+MD5sum: 627a5ace9eb58af9df096794350e296d
+SHA1: 4781fd102c4b3603783611390e92520c80d747e3
+SHA256: 74f01c50459b9fb4f9aec1bdd743ed582c84195bcccd06234c9353df5715baf2
+SHA512: 207bdf2db989eb7715f93abe4af2c6f6ebfb4894459e9dbabab254aa8f94c4713039ce9ccd1cd313325edcc3e0631af9953af27f6b583e2a8a808f704cc83397
 Homepage: https://github.com/devl34n/moriartty
 Description: private-by-default terminal inspired by PuTTY
  moriartty is a terminal for people who live in SSH sessions and paste
