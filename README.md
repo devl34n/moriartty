@@ -76,7 +76,7 @@ fixes.
 
 ![A paste with a hidden second line, shown and spelled out before anything runs](docs/screenshots/paste-warning.png)
 
-Also: tabs you can rename and drag between windows, find in scrollback,
+Also: tabs you can rename, colour and drag between windows, find in scrollback,
 zoom, shell integration (jump between prompts, hear when a long command
 ends), shortcuts you can change, Catppuccin, Gruvbox, Nord, Tokyo Night,
 Dracula and more, light and dark themes that follow your desktop. A tab with
@@ -117,6 +117,11 @@ bash docs/try-it.sh
   its name bold.
 * **Rename a tab** by double-clicking it, with Ctrl+Shift+R or from the
   menu. An empty name goes back to naming it after its program.
+* **Colour a tab** to tell it apart at a glance: double-click it (or press
+  Ctrl+Shift+R) and pick red, orange, yellow, green, blue or purple under
+  its name. The colour stays with the tab while it is open, also in another
+  window, and is never saved; for a colour every time, give a saved session
+  its own colours.
 * **Saved sessions**: the **▾** next to **+** lists them, and picking one
   opens it in a new tab, with its own colours and command (see
   [Saved sessions](#saved-sessions)). The same menu lists the hosts in your
@@ -398,7 +403,7 @@ turns a shortcut off.
 | Ctrl+click | Open the web link under the pointer |
 | Ctrl+Shift+T | New tab in the same directory |
 | Ctrl+Shift+W | Close tab (asks first if a program is running) |
-| Ctrl+Shift+R | Rename tab (or double-click it) |
+| Ctrl+Shift+R | Rename or colour the tab (or double-click it) |
 | Ctrl+PgUp / Ctrl+PgDn, Ctrl+Shift+Tab / Ctrl+Tab | Previous / next tab (with two or more tabs) |
 | Ctrl+Shift+PgUp / Ctrl+Shift+PgDn | Move tab left / right |
 | Ctrl+Shift+D | Detach the tab into a new window (with two or more tabs) |
@@ -470,7 +475,7 @@ moriartty keeps what PuTTY users rely on: the settings tree, saved sessions,
 pterm's command-line options and the mouse model. On purpose, it also:
 
 * has **tabs**, named after the program and directory they run in, or
-  whatever you rename them to;
+  whatever you rename them to, and coloured if you like;
 * lets a saved session **run a command** (your `ssh` sessions, without an
   SSH client built in), opened from a drop-down next to the tabs, which also
   lists your `~/.ssh/config` hosts;

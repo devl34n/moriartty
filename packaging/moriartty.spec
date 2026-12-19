@@ -1,5 +1,5 @@
 Name:           moriartty
-Version:        1.1.0
+Version:        1.2.0
 Release:        1%{?dist}
 Summary:        Private-by-default terminal for Linux, inspired by PuTTY
 License:        GPL-3.0-only
@@ -112,6 +112,11 @@ cargo test --release --frozen --offline
 %{_datadir}/nautilus-python/extensions/moriartty-nautilus.py
 
 %changelog
+* Sat Dec 19 2026 moriartty Developers - 1.2.0-1
+- Tabs can be given a colour: double-click the tab (or Ctrl+Shift+R) and
+  pick one under its name. It stays while the tab is open and is never
+  saved
+
 * Thu Dec 10 2026 moriartty Developers - 1.1.0-1
 - Saved sessions open in a new tab; each tab keeps its own colours and
   command, and the title bar takes the colours of the tab in front

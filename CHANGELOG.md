@@ -4,6 +4,15 @@ All notable changes to moriartty. The packages carry the same notes
 (`packaging/moriartty.spec`, AppStream metadata). A release's GitHub page
 shows its section from this file, so every release needs one.
 
+## 1.2.0 — 2026-12-19
+
+Tabs
+- Tabs can be given a colour, to tell them apart at a glance: double-click
+  the tab (or press Ctrl+Shift+R) and pick one under its name. The colour
+  shows at once and stays with the tab while it is open, also when it is
+  dragged to another window. It is never saved: a new tab starts without
+  one.
+
 ## 1.1.0 — 2026-12-10
 
 Sessions

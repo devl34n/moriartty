@@ -159,6 +159,10 @@ pub struct Tab {
     rename_pop: RefCell<Option<gtk::Popover>>,
     /// When the tab's header was last pressed, to tell a double-click.
     header_press: Cell<Option<Instant>>,
+    /// The colour the user gave the tab in the Rename Tab box, by its name
+    /// in TAB_COLOURS. Only while the tab is open: it is not a setting and
+    /// is never saved.
+    colour: Cell<Option<&'static str>>,
     /// Shell integration: reads the shell's marks in the output.
     marks: RefCell<Scanner>,
     /// Rows (absolute, as VTE counts them) of earlier prompts, oldest first.
@@ -325,6 +329,21 @@ const COPY_ALL_ASK_LINES: u64 = 1000;
 const MAX_TAB_NAME: usize = 100;
 /// Two presses on a tab within this time are a double-click (rename).
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+/// The colours a tab can be given in the Rename Tab box: name, the name its
+/// swatch shows, the colour, and the colour of the tick on its swatch once
+/// picked (dark on the light ones). GNOME's palette, which reads on light
+/// and dark title bars alike.
+const TAB_COLOURS: &[(&str, &str, &str, &str)] = &[
+    ("red", "Red", "#e01b24", "#ffffff"),
+    ("orange", "Orange", "#ff7800", "#000000"),
+    ("yellow", "Yellow", "#f6d32d", "#000000"),
+    ("green", "Green", "#33d17a", "#000000"),
+    ("blue", "Blue", "#3584e4", "#ffffff"),
+    ("purple", "Purple", "#9141ac", "#ffffff"),
+];
+/// Start of the CSS class of a coloured tab's header, and of its swatch
+/// ("moriartty-colour-red").
+const TAB_COLOUR_CLASS: &str = "moriartty-colour";
 
 /// The title bar and tabs, as one slim row (about 25px). GTK's defaults are
 /// sized for touch screens, so every part that sets the bar's height gets
@@ -397,6 +416,27 @@ const CHROME_CSS: &str = "
     color: #e01b24;
     -gtk-icon-size: 12px;
 }
+.moriartty-swatch {
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0;
+    margin: 0;
+    border-radius: 9999px;
+    border: 1px solid alpha(currentColor, 0.4);
+    background: none;
+    box-shadow: none;
+    color: inherit;
+}
+.moriartty-swatch image {
+    -gtk-icon-size: 14px;
+    opacity: 0;
+}
+.moriartty-swatch:hover image {
+    opacity: 0.45;
+}
+.moriartty-swatch:checked image {
+    opacity: 1;
+}
 ";
 
 fn load_chrome_css() {
@@ -406,8 +446,21 @@ fn load_chrome_css() {
     let Some(display) = gdk::Display::default() else {
         return;
     };
+    let mut css = CHROME_CSS.to_string();
+    // Coloured tabs: a tint, stronger on the tab being shown, whose
+    // underline takes the colour itself. And the swatches that pick them.
+    for &(name, _, colour, tick) in TAB_COLOURS {
+        let tab = format!(".moriartty-tab.{TAB_COLOUR_CLASS}-{name}");
+        let swatch = format!(".moriartty-swatch.{TAB_COLOUR_CLASS}-{name}");
+        css.push_str(&format!(
+            "{tab} {{ background-color: alpha({colour}, 0.3); }}\n\
+             {tab}:hover {{ background-color: alpha({colour}, 0.4); }}\n\
+             {tab}.active {{ background-color: alpha({colour}, 0.5); box-shadow: inset 0 -2px {colour}; }}\n\
+             {swatch} {{ background: {colour}; border-color: {colour}; color: {tick}; }}\n"
+        ));
+    }
     let p = gtk::CssProvider::new();
-    p.load_from_string(CHROME_CSS);
+    p.load_from_string(&css);
     gtk::style_context_add_provider_for_display(
         &display,
         &p,
@@ -1865,7 +1918,8 @@ impl Tab {
         close_btn.set_has_frame(false);
         close_btn.set_focus_on_click(false);
         close_btn.set_tooltip_text(Some(
-            "Close tab (Ctrl+Shift+W, or middle-click the tab). Double-click the tab to rename it.",
+            "Close tab (Ctrl+Shift+W, or middle-click the tab). Double-click the tab to rename \
+             or colour it.",
         ));
         close_btn.update_property(&[gtk::accessible::Property::Label("Close tab")]);
         let log_icon = gtk::Image::from_icon_name("media-record-symbolic");
@@ -1923,6 +1977,7 @@ impl Tab {
             custom_name: RefCell::new(None),
             rename_pop: RefCell::new(None),
             header_press: Cell::new(None),
+            colour: Cell::new(None),
             marks: RefCell::new(Scanner::default()),
             prompt_rows: RefCell::new(VecDeque::new()),
             prompt_open: Cell::new(false),
@@ -2260,11 +2315,12 @@ impl Tab {
         self.update_title();
     }
 
-    /// The Rename Tab box: an entry under the tab, filled with its name.
-    /// Enter renames the tab, Escape or a click elsewhere leaves it as it
-    /// is. It belongs to the tab's page, not to its header: the header's
-    /// clicks select, drag and close the tab, and would act on clicks in the
-    /// box too.
+    /// The Rename Tab box: an entry under the tab, filled with its name,
+    /// and the colours the tab can have. Enter renames the tab, Escape or a
+    /// click elsewhere leaves its name as it is; a colour applies as soon as
+    /// it is picked. It belongs to the tab's page, not to its header: the
+    /// header's clicks select, drag and close the tab, and would act on
+    /// clicks in the box too.
     fn show_rename(self: &Rc<Self>) {
         if self.closed.get() {
             return;
@@ -2276,7 +2332,8 @@ impl Tab {
         entry.set_max_length(MAX_TAB_NAME as i32);
         entry.set_width_chars(28);
         let hint = gtk::Label::new(Some(
-            "Enter renames the tab. Leave it empty to name it after its program again.",
+            "Enter renames the tab. Leave it empty to name it after its program again. \
+             A colour applies at once and lasts until the tab is closed.",
         ));
         hint.add_css_class("dim-label");
         hint.set_wrap(true);
@@ -2284,6 +2341,7 @@ impl Tab {
         hint.set_xalign(0.0);
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 6);
         vbox.append(&entry);
+        vbox.append(&self.colour_swatches());
         vbox.append(&hint);
 
         let pop = gtk::Popover::new();
@@ -2335,6 +2393,70 @@ impl Tab {
         if let Some(pop) = pop {
             pop.popdown();
             pop.unparent();
+        }
+    }
+
+    /// The Rename Tab box's colours: none, then TAB_COLOURS, as round
+    /// swatches with a tick on the tab's own. Picking one colours the tab
+    /// at once; the box stays open, and the keyboard focus stays in the name.
+    fn colour_swatches(self: &Rc<Self>) -> gtk::Box {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let current = self.colour.get();
+        let choices = std::iter::once((None, "No colour")).chain(
+            TAB_COLOURS
+                .iter()
+                .map(|&(name, label, _, _)| (Some(name), label)),
+        );
+        let mut group: Option<gtk::ToggleButton> = None;
+        for (name, label) in choices {
+            let b = gtk::ToggleButton::new();
+            b.set_child(Some(&gtk::Image::from_icon_name("object-select-symbolic")));
+            b.add_css_class("moriartty-swatch");
+            if let Some(name) = name {
+                b.add_css_class(&format!("{TAB_COLOUR_CLASS}-{name}"));
+            }
+            b.set_focus_on_click(false);
+            b.set_tooltip_text(Some(label));
+            b.update_property(&[gtk::accessible::Property::Label(label)]);
+            // One group, so picking one unpicks the others. Set before the
+            // handler is connected: showing the box changes nothing.
+            b.set_group(group.as_ref());
+            b.set_active(name == current);
+            let w = Rc::downgrade(self);
+            b.connect_toggled(move |b| {
+                if b.is_active() {
+                    if let Some(tab) = w.upgrade() {
+                        tab.set_colour(name);
+                    }
+                }
+            });
+            row.append(&b);
+            if group.is_none() {
+                group = Some(b);
+            }
+        }
+        row
+    }
+
+    /// Colour the tab's header, or take its colour away with None (the
+    /// Rename Tab box). Only for as long as the tab is open: it is never
+    /// saved, and a new tab starts without one.
+    fn set_colour(&self, colour: Option<&'static str>) {
+        let old = self.colour.replace(colour);
+        if old == colour {
+            return;
+        }
+        if let Some(old) = old {
+            self.header
+                .remove_css_class(&format!("{TAB_COLOUR_CLASS}-{old}"));
+        }
+        match colour {
+            Some(c) => {
+                self.header
+                    .add_css_class(&format!("{TAB_COLOUR_CLASS}-{c}"));
+                self.log_event(format!("Tab coloured {c}"));
+            }
+            None => self.log_event("Tab colour removed"),
         }
     }
 

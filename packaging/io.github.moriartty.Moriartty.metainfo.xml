@@ -23,7 +23,7 @@
       <li>Saved sessions that run a command, such as ssh to a server, with their own colours, opened from a drop-down next to the tabs</li>
       <li>The hosts in your ~/.ssh/config in the same drop-down, and PuTTY's saved sessions imported with one command</li>
       <li>Programs can't write to the clipboard or type into your shell, and links never open by themselves</li>
-      <li>Tabs you can rename and drag between windows, find in scrollback, font zoom and keyboard shortcuts you can change</li>
+      <li>Tabs you can rename, colour and drag between windows, find in scrollback, font zoom and keyboard shortcuts you can change</li>
       <li>Shell integration: jump between prompts, and a notice when a long command ends in a background tab</li>
       <li>moriartty Dark and Light colours that follow the desktop, plus Catppuccin, Gruvbox, Nord, Tokyo Night, Dracula, Solarized, Tango and PuTTY classic</li>
     </ul>
@@ -58,6 +58,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.2.0" date="2026-12-19">
+      <description>
+        <p>Tabs can be given a colour, to tell them apart at a glance: double-click a tab and pick one under its name. The colour lasts while the tab is open and is never saved.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-10">
       <description>
         <ul>

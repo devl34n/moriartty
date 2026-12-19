@@ -1,4 +1,4 @@
-.TH MORIARTTY 1 "2026-12-10" "moriartty 1.1.0" "User Commands"
+.TH MORIARTTY 1 "2026-12-19" "moriartty 1.2.0" "User Commands"
 .SH NAME
 moriartty \- private-by-default terminal emulator inspired by PuTTY
 .SH SYNOPSIS
@@ -11,7 +11,7 @@ selecting text copies it (to the PRIMARY selection), the right mouse button
 pastes, and the settings follow PuTTY's configuration tree.
 .PP
 Ctrl+Right-click inside the terminal opens the menu (Copy, Paste, Find,
-New Tab, New Window, Saved Sessions, Settings, Event Log, ...).
+New Tab, Rename Tab, New Window, Saved Sessions, Settings, Event Log, ...).
 .PP
 A saved session can run a command instead of the shell, for example
 .BR "ssh admin@prod.example.com" .
@@ -23,7 +23,9 @@ each opening as
 .BR "ssh " \fIhost\fR.
 .PP
 Double-click a tab, or press Ctrl+Shift+R, to rename it; an empty name
-goes back to naming it after its program.
+goes back to naming it after its program. The same box colours the tab red,
+orange, yellow, green, blue or purple, to tell it apart. The colour stays
+with the tab while it is open and is never saved.
 .PP
 Drag a tab along the title bar to reorder it, out of the title bar to detach
 it into a new window, and onto another window to attach it there. Its program
@@ -126,7 +128,7 @@ Move the tab left or right (with two or more tabs).
 Detach the tab into a new window (with two or more tabs).
 .TP
 .B Ctrl+Shift+R
-Rename the tab.
+Rename or colour the tab.
 .TP
 .B Ctrl+Shift+N
 New window.
